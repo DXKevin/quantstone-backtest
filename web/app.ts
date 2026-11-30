@@ -1,3 +1,4 @@
+import { simulationFailure } from "./simulation-status";
 import {performanceMetrics} from "./performance";
 type RunStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted" | string;
 type StrategyScope = "all" | "running" | "archived";
@@ -533,10 +534,7 @@ if (isStrategyPage) {
 }
 
 if (!isStrategyPage) {
-  const goHome = () => location.assign("/"); $<HTMLAnchorElement>("brand-home").onclick = goHome; $<HTMLAnchorElement>("workspace-home").onclick = goHome; $<HTMLButtonElement>("research-home").onclick = goHome;
-  function setSidebarCollapsed(collapsed: boolean) { document.body.classList.toggle("sidebar-collapsed", collapsed); const toggle = $<HTMLButtonElement>("sidebar-toggle"); toggle.setAttribute("aria-expanded", String(!collapsed)); toggle.setAttribute("aria-label", collapsed ? "展开侧栏" : "收起侧栏"); toggle.title = collapsed ? "展开侧栏" : "收起侧栏"; }
-  let sidebarCollapsed = false; try { sidebarCollapsed = localStorage.getItem("quantstone.sidebar.collapsed") === "true"; } catch {} setSidebarCollapsed(sidebarCollapsed);
-  $<HTMLButtonElement>("sidebar-toggle").onclick = () => { sidebarCollapsed = !document.body.classList.contains("sidebar-collapsed"); setSidebarCollapsed(sidebarCollapsed); try { localStorage.setItem("quantstone.sidebar.collapsed", String(sidebarCollapsed)); } catch {} };
+  const goHome = () => location.assign("/"); $<HTMLAnchorElement>("brand-home").onclick = goHome; $<HTMLAnchorElement>("workspace-home").onclick = goHome;
   document.querySelectorAll<HTMLButtonElement>("[data-scope]").forEach(button => button.onclick = () => { scope = (button.dataset.scope || "all") as StrategyScope; $<HTMLSelectElement>("status-filter").value = ""; document.querySelectorAll<HTMLButtonElement>("[data-scope]").forEach(item => item.setAttribute("aria-pressed", String(item.dataset.scope === scope))); showView("strategies"); renderStrategyList(); });
   document.querySelectorAll<HTMLElement>("[data-coming]").forEach(item => item.onclick = event => { event.preventDefault(); showError("该模块将在后续版本开放。"); });
   ["strategy-search", "instrument-filter", "market-filter", "frequency-filter", "status-filter"].forEach(id => $(id).addEventListener(id === "strategy-search" ? "input" : "change", renderStrategyList));
@@ -595,7 +593,9 @@ async function openSimulationReport() {
   const advance = node("button", "primary", "运行下一交易日"); advance.type = "button";
   const catchup = node("button", "primary", "补跑至最新"); catchup.type = "button";
   const cancel = node("button", "secondary", "取消运行"); cancel.type = "button"; cancel.hidden = true;
-  const status = node("span", "simulation-report-status");
+  const status = node("button", "simulation-report-status");
+  status.type = "button";
+  status.onclick = () => { logMode = "error"; showResultPage("logs"); };
   form.append(mode,time,save,status,cancel,advance,catchup); navigation.append(title,form);
   let editing = false, signature = "";
   mode.onchange = () => { editing = true; time.disabled = mode.value !== "auto"; };
@@ -626,8 +626,12 @@ async function openSimulationReport() {
       if(item.catchup_active) status.textContent = `补跑中 · 已完成 ${item.run_count - item.catchup_start_count} 日 · 至 ${item.last_completed_date || "尚未开始"}`;
       else if(item.catchup_state === "completed") status.textContent = `补跑完成 · 数据截至 ${item.last_completed_date || "—"}`;
       else if(item.catchup_state === "cancelled") status.textContent = "已取消";
-      simulationStatus = status.textContent;
-      showError(item.last_error || "");
+      const failure = simulationFailure(item.last_error);
+      if(!busy && failure) status.textContent = failure.label + " · 查看原因";
+      status.disabled = busy || !failure;
+      status.title = failure?.reason || "";
+      simulationStatus = !busy && failure ? failure.label : status.textContent;
+      showError("");
       const nextSignature = `${item.updated_at}:${item.last_job_id}:${item.status}`;
       if(signature !== nextSignature) {
         signature = nextSignature;
@@ -636,7 +640,7 @@ async function openSimulationReport() {
           created_at:item.created_at,result:item.result||undefined,console:item.job?.console||"",
           error_console:item.job?.error_console||"",error:item.last_error||""};
         render();
-        $("status").textContent = status.textContent;
+        $("status").textContent = simulationStatus;
       }
       timer = setTimeout(refresh, busy ? 1000 : 5000);
     } catch(reason) { showError(errorMessage(reason)); timer = setTimeout(refresh,5000); }

@@ -201,3 +201,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offse
 .simulation-sparkline{width:220px}.simulation-sparkline svg{width:220px;height:58px;display:block}.simulation-sparkline-legend{display:flex;gap:14px;font-size:11px;font-variant-numeric:tabular-nums}.simulation-sparkline-legend .strategy{color:#d95855}.simulation-sparkline-legend .benchmark{color:#668ab0}
 .simulation-list-card .strategy-table td{padding-top:8px;padding-bottom:8px}
 @media(max-width:700px){.simulation-report-settings{margin-left:0}.simulation-report-title{max-width:190px}}
+
+/* Main navigation lives in the top bar; report sections retain their own navigation. */
+.research-page .app-shell{grid-template-columns:minmax(0,1fr)}
+.simulation-report .simulation-report-settings .simulation-report-status{border:0;background:transparent;padding:4px 2px;color:var(--muted);font-size:12px;white-space:nowrap}
+.simulation-report .simulation-report-settings .simulation-report-status:not(:disabled){color:#a76b12;cursor:pointer}
+.simulation-report .simulation-report-settings .simulation-report-status:not(:disabled):hover{text-decoration:underline}
+.simulation-report .simulation-report-settings .simulation-report-status:disabled{opacity:1;cursor:default}
