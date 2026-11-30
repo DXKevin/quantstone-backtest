@@ -20,9 +20,10 @@ def identity(config):
     })
     code = b"".join((Path(__file__).parent / name).read_bytes() for name in (
         "engine.py", "account.py", "matching.py", "models.py", "checkpoints.py",
-        "data.py", "demand_data.py", "config.py", "security_names.py", "data_quality.py", "shared_data.py",
+        "data.py", "demand_data.py", "config.py", "strategy_modules.py", "security_names.py", "data_quality.py", "shared_data.py",
     ))
-    return hashlib.sha256(json.dumps(values, sort_keys=True).encode() + code + sys.version.encode()).hexdigest()
+    from .strategy_modules import modules_fingerprint
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode() + code + modules_fingerprint() + sys.version.encode()).hexdigest()
 
 
 def validate_strategy_state(engine):
@@ -83,6 +84,8 @@ def save_checkpoint(path, engine, config):
 def restore_checkpoint(path, config, data, progress, next_after):
     if not path.exists():
         return None
+    from .strategy_modules import configure_strategy_imports
+    configure_strategy_imports()
     with path.open("rb") as stream:
         payload = cloudpickle.load(stream)
     if payload["identity"] != identity(config):

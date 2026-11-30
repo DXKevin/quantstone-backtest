@@ -451,6 +451,8 @@ class Engine:
 
 
 def load_strategy(source: str):
+    from .strategy_modules import configure_strategy_imports
+    configure_strategy_imports()
     if len(source.encode()) > 200_000:
         raise ValueError("策略文件过大")
     namespace = {"__name__": "quantstone_strategy"}
