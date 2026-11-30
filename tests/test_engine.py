@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 from types import SimpleNamespace
 
@@ -154,6 +154,20 @@ def test_corporate_action_reinvests_into_fractional_shares_and_can_sell_all():
         'time': '2026-11-04T09:00:00+08:00',
         'message': f'复权调整 {S}：比例 1.005，持股 100 → 100.5（分红再投资）',
     }]
+
+
+def test_init_clock_uses_first_actual_trading_session():
+    seen = []
+
+    def init(context):
+        seen.append(context.now)
+
+    Engine(
+        [bar(2)], SimpleNamespace(init=init), fees=FREE,
+        start=date(2026, 11, 1), end=date(2026, 11, 2), sessions=[date(2026, 11, 2)],
+    ).run()
+
+    assert seen[0].isoformat() == '2026-11-02T09:00:00+08:00'
 
 
 def test_strategy_benchmark_is_normalized_and_produces_excess_return():

@@ -65,6 +65,7 @@ def run(directory: Path):
                     benchmark_loader=data.load_benchmark,
                     progress=lambda p: progress({"stage": "running", **p}))
     result = engine.run()
+    data.security_name_resolver(result["loaded_symbols"]).enrich(result, config.end)
     result["data"] = bundle.metadata
     result["configuration"] = config.model_dump(mode="json", exclude={"strategy"})
     write_json(directory / "result.json", result)

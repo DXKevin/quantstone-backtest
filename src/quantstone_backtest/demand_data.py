@@ -2,6 +2,7 @@
 import re
 
 from .data import INDEX_DAILY, demo_benchmark, demo_data, sdk_data
+from .security_names import NAMECHANGE, SecurityNameResolver
 
 
 class DemandData:
@@ -58,3 +59,13 @@ class DemandData:
             raise ValueError(f"基准指数 {symbol} 在回测区间内没有日线数据")
         self.bundle.metadata.setdefault("datasets", []).append(INDEX_DAILY)
         return result
+
+    def security_name_resolver(self, symbols):
+        if self.config.source != "sdk" or not symbols:
+            return SecurityNameResolver()
+        selected = set(symbols)
+        rows = [row for row in self.client.read(NAMECHANGE).to_pylist() if row["ts_code"] in selected]
+        datasets = self.bundle.metadata.setdefault("datasets", [])
+        if NAMECHANGE not in datasets:
+            datasets.append(NAMECHANGE)
+        return SecurityNameResolver(rows)

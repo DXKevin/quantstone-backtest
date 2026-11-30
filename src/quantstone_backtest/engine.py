@@ -116,7 +116,9 @@ class Engine:
         self.logs = []
         self.curve = []
         self.position_history = []
-        self.now = datetime.combine(self.start, time(9), SHANGHAI)
+        # init runs before the first session. Use that actual trading date rather
+        # than a configured start date that may be a weekend or market holiday.
+        self.now = datetime.combine(self.sessions[0], time(9), SHANGHAI)
         self.context = Context(self)
         self.progress = progress or (lambda value: None)
         self.finishing = False
