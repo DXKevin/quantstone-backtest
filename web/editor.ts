@@ -66,6 +66,12 @@ if (textarea && parent) {
     ".cm-activeLine": {backgroundColor: "#ffffff08"},
     ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {backgroundColor: "#315a8a80"},
     "&.cm-focused": {outline: "none"},
+    ".cm-tooltip-autocomplete": {border: "1px solid #465163", borderRadius: "5px", overflow: "hidden", boxShadow: "0 5px 16px #0005"},
+    ".cm-tooltip-autocomplete > ul": {fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif', fontSize: "13px", lineHeight: "1.7"},
+    ".cm-tooltip-autocomplete > ul > li": {padding: "4px 10px"},
+    ".cm-completionLabel": {fontFamily: '"SFMono-Regular", Consolas, "Liberation Mono", monospace', fontSize: "13px", fontStyle: "normal"},
+    ".cm-completionDetail": {fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif', fontSize: "13px", fontStyle: "normal", marginLeft: "14px", color: "#c1cad6"},
+    ".cm-completionIcon": {fontStyle: "normal", opacity: "0.7"},
   }, {dark: true});
 
   let silent = false;
