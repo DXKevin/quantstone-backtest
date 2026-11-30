@@ -74,6 +74,10 @@ def run_browser(base_url: str) -> None:
         expect(page.locator("#result-detail-title")).to_have_text("历史持仓")
         page.locator('[data-result-target="logs"]').click()
         expect(page.get_by_role("button", name="正常日志")).to_be_visible()
+        page.get_by_role("button", name="警告日志", exact=True).click()
+        expect(page.locator("#detail-content")).to_contain_text("暂无警告日志")
+        page.get_by_role("button", name="错误日志", exact=True).click()
+        expect(page.locator("#detail-content")).to_contain_text("暂无错误日志")
 
         page.locator('[data-result-target="overview"]').click()
         with page.expect_download() as download:

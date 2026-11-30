@@ -117,6 +117,10 @@ class Context:
     def orders(self):
         return deepcopy(list(self._engine.exchange.orders.values()))
 
+    def warn(self, message):
+        entry = {"time": self.now.isoformat(), "message": str(message)[:4000]}
+        self._engine.warning_sink(entry["message"], self.now)
+
     def log(self, message):
         if len(self._engine.logs) < 10_000:
             self._engine.logs.append({"time": self.now.isoformat(), "message": str(message)[:4000]})
@@ -150,6 +154,8 @@ class Engine:
         self.history = defaultdict(list)
         self.last_prices = {}
         self.logs = []
+        self.warnings = []
+        self.warning_sink = lambda message, stamp: self.warnings.append({"time": stamp.isoformat(), "message": message})
         self.curve = []
         self.position_history = []
         # init runs before the first session. Use that actual trading date rather
@@ -214,11 +220,20 @@ class Engine:
             self.loaded_symbols.add(symbol)
             self.symbols = sorted(self.loaded_symbols)
             self.context.symbols = tuple(self.symbols)  # Legacy informational view.
+        self.validate_market(symbol)
         if self.daily_plan_phase:
             bar = self.events[self.now.date()][self.now]["open"].get(symbol)
             if bar is not None:
                 self.last_prices[symbol] = bar.open
         return symbol
+
+    def validate_market(self, symbol):
+        data = getattr(self.data_loader, "__self__", None)
+        if hasattr(data, "validate_day") and self.now.date() in self.sessions:
+            held = symbol in self.account.positions and self.account.positions[symbol].quantity > 0
+            state = data.validate_day(symbol, self.now.date(), held)
+            if state == "inactive" and self.active_callback == "handle_bar":
+                raise ValueError(f"{symbol} {self.now.date()} 不处于上市交易期间，禁止交易")
 
     def callback(self, name, *args):
         fn = getattr(self.strategy, name, None)
@@ -283,6 +298,8 @@ class Engine:
         self.reports()
         for index, session in enumerate(self.sessions):
             self.now = datetime.combine(session, time(9), SHANGHAI)
+            for symbol in sorted(self.loaded_symbols):
+                self.validate_market(symbol)
             for symbol, ratio in sorted(self.adjustments[session].items()):
                 action = self.exchange.apply_corporate_action(symbol, ratio, self.now)
                 self.logs.append({
@@ -389,7 +406,7 @@ class Engine:
         positive_days = sum(value > 0 for value in daily_returns)
         benchmark_return = (self.benchmark_last / self.benchmark_base - 1) if self.benchmark_base else None
         return jsonable({
-            "account": snapshot, "equity_curve": self.curve,
+            "warnings": self.warnings, "account": snapshot, "equity_curve": self.curve,
             "orders": list(self.exchange.orders.values()), "trades": self.exchange.fills,
             "logs": self.logs,
             "effective_fees": self.account.fees,

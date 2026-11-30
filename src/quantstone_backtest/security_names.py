@@ -44,7 +44,7 @@ class SecurityNameResolver:
                 self._enrich_row(position, day["date"])
         for position in result.get("account", {}).get("positions", ()):
             self._enrich_row(position, fallback)
-        for entry in result.get("logs", ()):
+        for entry in [*result.get("logs", ()), *result.get("warnings", ())]:
             day = entry.get("time", fallback)
             message = str(entry.get("message", ""))
             def replace_symbol(match):

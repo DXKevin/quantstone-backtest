@@ -165,6 +165,7 @@ def export_workbook(run: dict) -> bytes:
     log_rows.extend([["", "错误输出", line] for line in str(run.get("error_console") or "").splitlines()])
     if run.get("error"):
         log_rows.append(["", "任务错误", run["error"]])
+    log_rows.extend([_timestamp(row.get("time")), "警告日志", row.get("message", "")] for row in result.get("warnings", []))
     sheet = writer.table("运行日志", ["时间", "来源", "内容"], log_rows, [22, 14, 100])
     sheet.set_column(2, 2, 100, writer.book.add_format({"text_wrap": True, "valign": "top"}))
 

@@ -141,7 +141,7 @@ class JobManager:
         path = self.path(identifier)
         return file_revision(path / name for name in (
             "job.json", "config.json", "progress.json", "result.json",
-            "preview.json", "console.log", "error.log",
+            "preview.json", "console.log", "error.log", "warning.log",
         ))
 
     def get(self, identifier, detail=True, *, include_result=True, summary=False):
@@ -165,6 +165,7 @@ class JobManager:
             job["console"] = read_tail(console)
             error_console = path / "error.log"
             job["error_console"] = read_tail(error_console)
+            job["warning_console"] = read_tail(path / "warning.log")
         return job
 
     def list(self):

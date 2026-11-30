@@ -1,7 +1,7 @@
 """One trusted strategy per disposable process; never run inside the web server."""
 import argparse
 import contextlib
-from datetime import timedelta
+from datetime import timedelta, datetime, time as daytime
 import os
 import pickle
 import time
@@ -13,7 +13,7 @@ from .checkpoints import save_checkpoint, restore_checkpoint
 from .data import CALENDAR, as_date
 from .demand_data import DemandData
 from .engine import Engine, load_strategy
-from .models import FeeModel
+from .models import FeeModel, SHANGHAI
 from .storage import read_json, write_json
 
 
@@ -36,6 +36,14 @@ class BoundedOutput:
 
 def run(directory: Path):
     config = RunConfig.model_validate(read_json(directory / "config.json"))
+    warning_entries = []
+    def warning_sink(message, stamp):
+        if not isinstance(stamp, datetime):
+            stamp = datetime.combine(stamp, daytime(9), SHANGHAI)
+        entry = {"time": stamp.isoformat(), "message": str(message)[:4000]}
+        warning_entries.append(entry)
+        with (directory / "warning.log").open("a", encoding="utf-8") as stream:
+            stream.write(f"{stamp.strftime('%Y-%m-%d %H:%M:%S')}  {entry['message']}\n")
     preview_curve = []
     trading_dates = []
     last_preview_write = 0.0
@@ -83,7 +91,7 @@ def run(directory: Path):
     checkpoint_note = ""
     if next_after is not None and (directory / "resume.pkl").exists():
         incremental = config.model_copy(update={"start": next_after + timedelta(days=1) if config.source == "sdk" else config.start})
-        data = DemandData(incremental, client)
+        data = DemandData(incremental, client, warning_sink)
         try:
             engine = restore_checkpoint(directory / "resume.pkl", config, data, progress_callback, next_after)
         except (EOFError, OSError, TypeError, AttributeError, ImportError, ValueError, pickle.UnpicklingError) as exc:
@@ -92,7 +100,7 @@ def run(directory: Path):
         checkpoint_note = "检查点版本或区间不匹配，使用完整重放"
     resumed = engine is not None
     if engine is None:
-        data = DemandData(config, client)
+        data = DemandData(config, client, warning_sink)
         initial_bars = [bar for symbol in config.symbols for bar in data.load(symbol)]
         strategy = load_strategy(config.strategy)
         fees = FeeModel(config.commission_rate, config.minimum_commission, config.sell_tax_rate, config.transfer_rate)
@@ -102,17 +110,20 @@ def run(directory: Path):
                         benchmark_loader=data.load_benchmark, progress=progress_callback)
     else:
         preview_curve.extend(engine.curve)
+    warning_entries[:0] = engine.warnings
+    engine.warnings = warning_entries
+    engine.warning_sink = warning_sink
     trading_dates = sorted({point["date"] for point in preview_curve} |
                            {day.isoformat() for day in engine.sessions})
     write_json(directory / "preview.json", {"equity_curve": preview_curve, "trading_dates": trading_dates})
     if checkpoint_note:
-        engine.context.log(checkpoint_note)
+        engine.context.warn(checkpoint_note)
     def checkpoint(engine):
         try:
             save_checkpoint(directory / "checkpoint.pkl", engine, config)
         except Exception as exc:
             # Unsupported user objects must never prevent a valid backtest result.
-            engine.context.log(f"策略状态无法保存，下次使用完整重放：{exc}")
+            engine.context.warn(f"策略状态无法保存，下次使用完整重放：{exc}")
     result = engine.run(resume=resumed, checkpoint=checkpoint)
     bundle = data.bundle
     result["execution"] = {"mode": "checkpoint" if resumed else "replay",

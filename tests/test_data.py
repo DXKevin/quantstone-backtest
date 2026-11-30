@@ -57,8 +57,13 @@ def test_corporate_action_is_exposed_as_reinvestment_ratio():
 
 
 def test_missing_minute_days_fail():
-    with pytest.raises(ValueError, match='缺少分钟数据'):
-        sdk_data(Client(missing_minute=True), date(2026, 11, 2), date(2026, 11, 3), ['000001.SZ'], '1m')
+    from quantstone_backtest.data_quality import MarketStatus
+    bundle = sdk_data(Client(missing_minute=True), date(2026, 11, 2), date(2026, 11, 3), ['000001.SZ'], '1m')
+    status = MarketStatus(None, date(2026, 11, 2), date(2026, 11, 3), lambda *args: None)
+    status.basic = {'000001.SZ': {'list_date': '1991-04-03'}}
+    status.suspensions['000001.SZ'] = []
+    with pytest.raises(ValueError, match='缺少分钟行情'):
+        status.validate('000001.SZ', date(2026, 11, 2), bundle.bars, '1m')
 
 
 def test_demo_deterministic_and_has_240_minutes_per_day():

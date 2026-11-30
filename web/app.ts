@@ -29,7 +29,7 @@ interface BacktestResult extends Row {
 }
 interface Job extends RunSummary {
   progress?: {stage?: string; completed?: number; total?: number; date?: string};
-  result?: BacktestResult; preview?: {trading_dates?: string[]; equity_curve: BacktestResult["equity_curve"]}; console?: string; error_console?: string; error?: string;
+  result?: BacktestResult; preview?: {trading_dates?: string[]; equity_curve: BacktestResult["equity_curve"]}; console?: string; error_console?: string; warning_console?: string; error?: string;
 }
 interface ApiErrorDetail {loc: Array<string | number>; msg: string}
 interface ApiErrorResponse {detail?: string | ApiErrorDetail[]}
@@ -51,7 +51,7 @@ const formValue = (id: string) => $<HTMLInputElement | HTMLSelectElement>(id).va
 const states: Record<string, string> = {running: "运行中", completed: "已完成", failed: "失败", cancelled: "已取消", interrupted: "已中断"};
 const fields = ["frequency", "start", "end", "initial_cash"] as const;
 let strategies: Strategy[] = [], currentStrategy: Strategy | null = null, selected: string | null = null, job: Job | null = null;
-let timer: ReturnType<typeof setTimeout> | undefined, previewTimer: ReturnType<typeof setTimeout> | undefined, previewJob: Job | null = null, activeTab: DetailTab = "positions", logMode: "normal"|"error" = "normal", tradeDateStart = "", tradeDateEnd = "", exampleCode = "", dirty = false;
+let timer: ReturnType<typeof setTimeout> | undefined, previewTimer: ReturnType<typeof setTimeout> | undefined, previewJob: Job | null = null, activeTab: DetailTab = "positions", logMode: "normal"|"warning"|"error" = "normal", tradeDateStart = "", tradeDateEnd = "", exampleCode = "", dirty = false;
 const chartRanges = new Map<string, {low: number; high: number}>(), dailyReturnLimits = new Map<string, number>();
 const chartSeriesVisibility: Record<ChartSeriesKey, boolean> = {benchmark:true,strategy:true,excess:true};
 let chartScaleMode:ChartScaleMode="linear";
@@ -427,6 +427,10 @@ function tradeHistoryTable(target:HTMLElement,trades:Row[]){
     const detailCell=node("td");detailCell.colSpan=7;const inner=node("div","position-detail-inner");table(inner,[["时间",row=>marketTime(row.timestamp)],["代码 / 名称",row=>securityLabel(row)],["操作",row=>row.side==="buy"?"买入":"卖出"],["成交价",row=>fmt(row.price,3)],["成交数量",row=>row.side==="sell"?`-${row.quantity}`:row.quantity],["成交金额",row=>fmt(Number(row.price)*Number(row.quantity))],["费用",row=>fmt(tradeFees(row))],["平仓盈亏",row=>row.side==="sell"&&row.realized_pnl!==undefined?fmt(row.realized_pnl):"—"]],rows);detailCell.append(inner);detailRow.append(detailCell);body.append(detailRow);
   });tableElement.append(body);target.append(tableElement);
 }
+function warningText(run: Job | null) {
+  const entries = run?.result?.warnings as Array<{time:string;message:string}> | undefined;
+  return entries?.length ? entries.map(row=>`${marketTimestamp(row.time)}  ${row.message}`).join("\n") : run?.warning_console || "暂无警告日志";
+}
 function detail() {
   const target = $("detail-content"), result = job?.result;
   if(result?.lazy_details) { void remoteDetail(); return; }
@@ -435,10 +439,10 @@ function detail() {
     toolbar.hidden=true;
     const normal=[...(result?.logs||[]).map(entry=>`${marketTimestamp(entry.time)}  ${entry.message}`),job?.console||""].filter(Boolean);
     const errors=[job?.error_console||"",job?.error||""].filter(Boolean);
-    $("result-detail-count").textContent=`${logMode==="normal"?normal.length:errors.length} 条记录`;
+    $("result-detail-count").textContent=`${logMode==="warning"?((result?.warnings as unknown[] | undefined)?.length||0):logMode==="normal"?normal.length:errors.length} 条记录`;
     const tabs=node("div","log-tabs"),normalButton=node("button",logMode==="normal"?"active":"","正常日志"),errorButton=node("button",logMode==="error"?"active":"","错误日志");
-    normalButton.setAttribute("type","button");errorButton.setAttribute("type","button");normalButton.onclick=()=>{logMode="normal";detail()};errorButton.onclick=()=>{logMode="error";detail()};tabs.append(normalButton,errorButton);
-    const pre=node("pre",`result-log ${logMode==="error"?"error-log":""}`);pre.textContent=(logMode==="normal"?normal:errors).join("\n")||`暂无${logMode==="normal"?"正常":"错误"}日志`;
+    normalButton.setAttribute("type","button");errorButton.setAttribute("type","button");normalButton.onclick=()=>{logMode="normal";detail()};errorButton.onclick=()=>{logMode="error";detail()};const warningButton=node("button",logMode==="warning"?"active":"","警告日志");warningButton.onclick=()=>{logMode="warning";detail()};tabs.append(normalButton,warningButton,errorButton);
+    const pre=node("pre",`result-log ${logMode==="error"?"error-log":""}`);pre.textContent=logMode==="warning"?warningText(job):(logMode==="normal"?normal:errors).join("\n")||`暂无${logMode==="normal"?"正常":"错误"}日志`;
     target.replaceChildren(tabs,pre);return;
   }
   const history=result?.position_history?.length?result.position_history:(result?[{date:job?.end||"",positions:result.account.positions,equity:result.account.equity,cash:result.account.cash,total_pnl:result.account.total_pnl,market_value:result.account.market_value}]:[]);
@@ -452,7 +456,7 @@ function renderWorkspace() {
   workspaceChart(rows,run);$("workspace-run-status").textContent=previewJob?(run.status==="completed"?"预览完成":states[run.status]||run.status):(run.status==="completed"?"报告已生成":states[run.status]||run.status);$("workspace-chart-caption").textContent=`${run.start} — ${run.end}${run.result?.benchmark?.symbol?` · ${run.result.benchmark.symbol}`:""}`;
   const totalReturn=latest?Number(latest.net_value)-1:null;$("workspace-return").textContent=totalReturn===null?"—":`${totalReturn>=0?"+":""}${fmt(totalReturn*100,2)}%`;$("workspace-return").className=totalReturn===null?"":totalReturn>=0?"positive":"negative";
   const normal=[...(run.result?.logs||[]).map(entry=>`${marketTimestamp(entry.time)}  ${entry.message}`)];if(run.status==="running")normal.push(`[引擎] ${progress.stage==="loading"?"加载数据":"回放交易日"} ${progress.completed||0}/${progress.total||"—"} ${progress.date||""}`);if(run.console?.trim())normal.push(run.console.trim());
-  const errors=[run.error_console||"",run.error||""].filter(Boolean);$("workspace-log").textContent=(logMode==="normal"?normal:errors).filter(Boolean).join("\n")||`暂无${logMode==="normal"?"正常":"错误"}日志。`;
+  const errors=[run.error_console||"",run.error||""].filter(Boolean);$("workspace-log").textContent=logMode==="warning"?warningText(run):(logMode==="normal"?normal:errors).filter(Boolean).join("\n")||`暂无${logMode==="normal"?"正常":"错误"}日志。`;
   $("workspace-log").classList.toggle("error",logMode==="error");document.querySelectorAll<HTMLButtonElement>("[data-workspace-log]").forEach(button=>button.classList.toggle("active",button.dataset.workspaceLog===logMode));
 }
 function render() {
@@ -582,7 +586,7 @@ function showResultPage(target: string) {
   scrollTo({top:0,behavior:"auto"});
 }
 document.querySelectorAll<HTMLButtonElement>("[data-result-target]").forEach(button => button.onclick = () => showResultPage(button.dataset.resultTarget || "overview"));
-document.querySelectorAll<HTMLButtonElement>("[data-workspace-log]").forEach(button=>button.onclick=()=>{logMode=button.dataset.workspaceLog as "normal"|"error";renderWorkspace()});
+document.querySelectorAll<HTMLButtonElement>("[data-workspace-log]").forEach(button=>button.onclick=()=>{logMode=button.dataset.workspaceLog as "normal"|"warning"|"error";renderWorkspace()});
 document.querySelectorAll<HTMLButtonElement>("[data-performance-target]").forEach(button=>button.onclick=()=>showResultPage(button.dataset.performanceTarget||"overview"));
 document.querySelectorAll<HTMLButtonElement>("[data-chart-series]").forEach(button=>button.onclick=()=>{const key=button.dataset.chartSeries as ChartSeriesKey;chartSeriesVisibility[key]=!chartSeriesVisibility[key];button.setAttribute("aria-pressed",String(chartSeriesVisibility[key]));if(job)render()});
 if(isStrategyPage){
@@ -657,7 +661,7 @@ async function openSimulationReport() {
         job = {id:item.id,name:item.name,status:item.result?"completed":"waiting",source:config.source,
           frequency:config.frequency,start:item.start_date,end:item.last_completed_date||item.start_date,
           created_at:item.created_at,result:item.result||undefined,console:item.job?.console||"",
-          error_console:item.job?.error_console||"",error:item.last_error||""};
+          warning_console:item.job?.warning_console||"",error_console:item.job?.error_console||"",error:item.last_error||""};
         render();
         $("status").textContent = simulationStatus;
       }
@@ -680,23 +684,23 @@ async function remoteDetail(page=1) {
   try {
     const prefix=simulationId?`/api/simulations/${simulationId}`:`/api/runs/${run.id}`;
     const params=new URLSearchParams({page:String(page),page_size:"30",start:tradeDateStart,end:tradeDateEnd});
-    const data=section==="logs"&&mode==="error"?null:await api<{items:Row[];total:number;page:number;pages:number}>(`${prefix}/details/${section}?${params}`);
+    const data=section==="logs"&&mode!=="normal"?null:await api<{items:Row[];total:number;page:number;pages:number}>(`${prefix}/details/${section}?${params}`);
     if(request!==detailRequest||job!==run||activeTab!==section||logMode!==mode)return;
     target.replaceChildren();
     if(section==="positions")positionHistoryTable(target,[...(data?.items||[])].reverse() as NonNullable<BacktestResult["position_history"]>);
     else if(section==="trades")tradeHistoryTable(target,data?.items||[]);
     else {
       const tabs=node("div","log-tabs");
-      for(const [value,label] of [["normal","正常日志"],["error","错误日志"]] as const){
+      for(const [value,label] of [["normal","正常日志"],["warning","警告日志"],["error","错误日志"]] as const){
         const button=node("button",mode===value?"active":"",label);button.type="button";
         button.onclick=()=>{logMode=value;void remoteDetail()};tabs.append(button);
       }
       const pre=node("pre",`result-log ${mode==="error"?"error-log":""}`);
-      pre.textContent=mode==="error"?[run.error_console,run.error].filter(Boolean).join("\n")||"暂无错误日志":
+      pre.textContent=mode==="warning"?warningText(run):mode==="error"?[run.error_console,run.error].filter(Boolean).join("\n")||"暂无错误日志":
         [...(data?.items||[]).map(row=>`${marketTimestamp(row.time)}  ${row.message}`),run.console||""].filter(Boolean).join("\n")||"暂无正常日志";
       target.append(tabs,pre);
     }
-    $("result-detail-count").textContent=data?`${data.total} 条记录 · 本页 ${data.items.length} 条`:"错误日志";
+    $("result-detail-count").textContent=data?`${data.total} 条记录 · 本页 ${data.items.length} 条`:mode==="warning"?"警告日志":"错误日志";
     if(data){
       const pager=node("div","detail-pagination"),previous=node("button","secondary","上一页"),next=node("button","secondary","下一页");
       previous.disabled=data.page<=1;next.disabled=data.page>=data.pages;

@@ -119,8 +119,6 @@ def sdk_data(client, start, end, symbols, frequency, progress=None, minute_label
     bars, skipped_opening_rows = [], 0
     for si, symbol in enumerate(symbols):
         daily = client.read(DAILY, start=warmup, end=end, ts_code=symbol).to_pylist()
-        if not any(start <= as_date(r["trade_date"]) <= end for r in daily):
-            raise ValueError(f"{symbol} 区间内没有日线数据")
         limits = {(r["ts_code"], as_date(r["trade_date"])): r for r in client.read(LIMITS, start=warmup, end=end, ts_code=symbol).to_pylist()}
         factors = {as_date(r["trade_date"]): decimal(r["adj_factor"]) for r in client.read(FACTORS, start=warmup, end=end, ts_code=symbol).to_pylist()}
         last_factor = None
@@ -134,7 +132,9 @@ def sdk_data(client, start, end, symbols, frequency, progress=None, minute_label
                     ratio = factors[day] / last_factor
                 limit = limits.get((symbol, day))
                 if not limit or limit.get("up_limit") is None or limit.get("down_limit") is None:
-                    raise ValueError(f"缺少涨跌停价格：{symbol} {day}")
+                    raise ValueError(f"缺少涨跌停价格：{symbol} {day}；没有明确无限价依据，不能跳过校验")
+                if not (decimal(limit["up_limit"]) >= decimal(limit["down_limit"]) > 0):
+                    raise ValueError(f"非法涨跌停价格：{symbol} {day}")
             last_factor = factors.get(day, last_factor)
             bars.append(row_bar(row, "1d", limits, adjustment_ratio=ratio))
         if frequency == "1m":
@@ -151,10 +151,6 @@ def sdk_data(client, start, end, symbols, frequency, progress=None, minute_label
                         raise ValueError("分钟行情缺少对应日线/交易约束数据")
                     bars.append(row_bar(row, "1m", limits, minute_label))
                 cursor = chunk_end + timedelta(days=1)
-            expected = {as_date(r["trade_date"]) for r in daily if start <= as_date(r["trade_date"]) <= end}
-            available = {b.start.date() for b in bars if b.symbol == symbol and b.frequency == "1m"}
-            if expected - available:
-                raise ValueError(f"{symbol} 缺少分钟数据交易日：{sorted(expected - available)[:5]}")
         progress({"stage": "loading", "completed": si + 1, "total": len(symbols)})
     return DataBundle(bars, sessions, {
         "source": "sdk", "datasets": [DAILY, CALENDAR, LIMITS, FACTORS] + ([MINUTE] if frequency == "1m" else []),

@@ -28,6 +28,7 @@ if (textarea && parent) {
     snippetCompletion("def after_trading(context):\n    ${}", {label: "after_trading", type: "function", detail: "盘后回调"}),
   ];
   const contextMethods = [
+    snippetCompletion("warn(${message})", {label: "warn", type: "method", detail: "输出警告日志"}),
     snippetCompletion("current(${symbol})", {label: "current", type: "method", detail: "最近已完成行情"}),
     snippetCompletion("history(${symbol}, ${count}, ${frequency})", {label: "history", type: "method", detail: "历史行情"}),
     snippetCompletion("order(${symbol}, ${side}, ${quantity}, price=\"open\")", {label: "order", type: "method", detail: "按下一次开盘价提交委托"}),

@@ -20,7 +20,7 @@ def identity(config):
     })
     code = b"".join((Path(__file__).parent / name).read_bytes() for name in (
         "engine.py", "account.py", "matching.py", "models.py", "checkpoints.py",
-        "data.py", "demand_data.py", "config.py", "security_names.py",
+        "data.py", "demand_data.py", "config.py", "security_names.py", "data_quality.py",
     ))
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode() + code + sys.version.encode()).hexdigest()
 
@@ -61,7 +61,7 @@ def validate_strategy_state(engine):
 def save_checkpoint(path, engine, config):
     validate_strategy_state(engine)
     transient = ("events", "clock_closes", "adjustments", "bars", "initial_bars",
-                 "data_loader", "benchmark_loader", "progress")
+                 "data_loader", "benchmark_loader", "progress", "warning_sink")
     saved = {key: getattr(engine, key) for key in transient}
     temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
     try:

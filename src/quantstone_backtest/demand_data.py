@@ -2,12 +2,15 @@
 import re
 
 from .data import CALENDAR, INDEX_DAILY, demo_benchmark, demo_data, sdk_data
+from .data_quality import MarketStatus
 from .security_names import NAMECHANGE, SecurityNameResolver
 
 
 class DemandData:
-    def __init__(self, config, client=None):
+    def __init__(self, config, client=None, warning_sink=None):
         self.config, self.client = config, client
+        self.warning_sink = warning_sink or (lambda message, day: None)
+        self.status = MarketStatus(client, config.start, config.end, self.warn) if config.source == "sdk" else None
         self.cache = {}
         self.calendar = None
         self.bundle = self._read([])
@@ -27,11 +30,11 @@ class DemandData:
         if symbol in self.cache:
             return self.cache[symbol]
         c = self.config
-        bundle = self._read([symbol])
-        if c.simulation_id and c.source == "sdk":
-            target_bars = [bar for bar in bundle.bars if bar.start.date() == c.end and bar.frequency == c.frequency]
-            if not target_bars:
-                raise ValueError(f"{symbol} {c.end} 缺少当日行情，无法确认停牌或数据未更新，模拟盘暂停推进")
+        try:
+            bundle = self._read([symbol])
+        except Exception as exc:
+            self.warn(f"{symbol} 数据加载失败：{exc}", c.start)
+            raise
         self.cache[symbol] = bundle.bars
         skipped = self.bundle.metadata.get("skipped_0930_rows", 0) + bundle.metadata.get("skipped_0930_rows", 0)
         self.bundle.metadata.update(bundle.metadata)
@@ -42,6 +45,17 @@ class DemandData:
                 f"跳过09:30记录 {skipped} 条；无逐笔流动性模拟。"
             )
         return bundle.bars
+
+    def warn(self, message, day):
+        self.warning_sink(message, day)
+
+    def validate_day(self, symbol, day, held=False):
+        if self.status:
+            try:
+                return self.status.validate(symbol, day, self.cache[symbol], self.config.frequency, held)
+            except Exception as exc:
+                self.warn(str(exc), day)
+                raise
 
     def load_benchmark(self, symbol):
         symbol = str(symbol).strip().upper()

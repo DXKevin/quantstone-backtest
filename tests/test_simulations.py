@@ -236,8 +236,11 @@ def test_simulation_missing_target_data_is_not_accepted(monkeypatch):
                        end="2026-11-05", simulation_id="a"*32)
     monkeypatch.setattr(DemandData, "_read", lambda self, symbols: SimpleNamespace(bars=[], metadata={}))
     data = DemandData(config)
-    with pytest.raises(ValueError, match="缺少当日行情"):
-        data.load("000001.SZ")
+    data.load("000001.SZ")
+    data.status.basic = {"000001.SZ": {"list_date": "1991-04-03"}}
+    data.status.suspensions["000001.SZ"] = []
+    with pytest.raises(ValueError, match="缺少当日日线"):
+        data.validate_day("000001.SZ", config.end)
     data.client = SimpleNamespace(read=lambda *args, **kwargs: SimpleNamespace(
         to_pylist=lambda: [{"trade_date": "2026-11-04", "close": 100}]))
     with pytest.raises(ValueError, match="尚未更新"):
@@ -325,4 +328,4 @@ def test_incompatible_checkpoint_falls_back_explicitly(tmp_path):
     run(tmp_path)
     result = read_json(tmp_path / 'result.json')
     assert result['execution']['mode'] == 'replay'
-    assert any('检查点恢复不可用' in row['message'] for row in result['logs'])
+    assert any('检查点恢复不可用' in row['message'] for row in result['warnings'])
