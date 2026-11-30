@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import threading
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -33,6 +34,9 @@ class JobManager:
             raise RuntimeError("此任务目录已由另一个服务使用；仅支持一个 API worker") from exc
         for path in self.root.glob("*/job.json"):
             job = read_json(path)
+            if job.get("kind") == "preview":
+                shutil.rmtree(path.parent, ignore_errors=True)
+                continue
             if job["status"] == "running":
                 job.update(status="interrupted", finished_at=now(), error="服务重启，旧任务结果不作为完成结果")
                 write_json(path, job)
@@ -45,7 +49,9 @@ class JobManager:
             raise KeyError(identifier)
         return path
 
-    def submit(self, config):
+    def submit(self, config, *, kind="run"):
+        if kind not in {"run", "preview"}:
+            raise ValueError("未知任务类型")
         with self.lock:
             if self.closed or len(self.active) >= self.max_workers:
                 raise RuntimeError("运行中的任务已达上限，请等待或取消任务")
@@ -55,6 +61,7 @@ class JobManager:
             write_json(path / "config.json", config.model_dump(mode="json"))
             (path / "strategy.py").write_text(config.strategy, encoding="utf-8")
             job = {"id": identifier, "name": config.name, "status": "running", "created_at": now(),
+                   "kind": kind,
                    "strategy_id": config.strategy_id,
                    "instrument_type": config.instrument_type, "market": config.market,
                    "source": config.source, "frequency": config.frequency,
@@ -135,7 +142,8 @@ class JobManager:
         return job
 
     def list(self):
-        return sorted([self.get(p.parent.name, detail=False) for p in self.root.glob("*/job.json")],
+        return sorted([self.get(p.parent.name, detail=False) for p in self.root.glob("*/job.json")
+                       if read_json(p).get("kind", "run") == "run"],
                       key=lambda j: j["created_at"], reverse=True)
 
     def close(self):

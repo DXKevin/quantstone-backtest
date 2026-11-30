@@ -75,6 +75,7 @@ def test_validation_and_cross_site_requests(tmp_path):
 
 
 def test_compile_strategy_without_creating_report(tmp_path):
+    preview_id = None
     with TestClient(create_app(tmp_path, data_source='demo')) as c:
         response = c.post('/api/strategies/compile', json={'strategy': EXAMPLE}, headers=HEADERS)
         assert response.status_code == 200
@@ -85,6 +86,24 @@ def test_compile_strategy_without_creating_report(tmp_path):
         assert broken.status_code == 422
         missing = c.post('/api/strategies/compile', json={'strategy': 'def init(context):\n    pass'}, headers=HEADERS)
         assert missing.status_code == 422
+
+        preview = c.post('/api/previews', json={'strategy': EXAMPLE}, headers=HEADERS)
+        assert preview.status_code == 202
+        preview_id = preview.json()['id']
+        # Poll through the dedicated endpoint: compile previews never enter report history.
+        deadline = time.monotonic() + 15
+        while True:
+            result = c.get(f"/api/previews/{preview.json()['id']}").json()
+            if result['status'] != 'running':
+                break
+            assert time.monotonic() < deadline
+            time.sleep(.05)
+        assert result['status'] == 'completed'
+        assert result['result']['equity_curve']
+        assert c.get('/api/runs').json() == []
+        assert c.get(f"/api/runs/{preview.json()['id']}").status_code == 404
+    with TestClient(create_app(tmp_path, data_source='demo')) as c:
+        assert c.get(f'/api/previews/{preview_id}').status_code == 404
 
 
 def test_strategy_repository_and_run_summary(tmp_path):

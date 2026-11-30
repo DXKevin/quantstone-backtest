@@ -194,16 +194,46 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, data_source=No
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from exc
 
+    @app.post("/api/previews", status_code=202)
+    def create_preview(config: RunConfig, request: Request):
+        if data_source == "demo" and (config.end - config.start).days > 90:
+            raise HTTPException(422, "合成测试行情的编译预览区间最多 90 天。")
+        try:
+            compile(config.strategy, "strategy.py", "exec")
+            return request.app.state.jobs.submit(
+                config.model_copy(update={"source": data_source, "name": "编译预览", "strategy_id": None}),
+                kind="preview",
+            )
+        except SyntaxError as exc:
+            raise HTTPException(422, f"策略第 {exc.lineno} 行：{exc.msg}") from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.get("/api/previews/{identifier}")
+    def get_preview(identifier: str, request: Request):
+        try:
+            preview = request.app.state.jobs.get(identifier)
+            if preview.get("kind") != "preview":
+                raise KeyError(identifier)
+            return preview
+        except KeyError as exc:
+            raise HTTPException(404, "编译预览不存在") from exc
+
     @app.get("/api/runs/{identifier}")
     def get_run(identifier: str, request: Request):
         try:
-            return request.app.state.jobs.get(identifier)
+            run = request.app.state.jobs.get(identifier)
+            if run.get("kind", "run") != "run":
+                raise KeyError(identifier)
+            return run
         except KeyError as exc:
             raise HTTPException(404, "回测不存在") from exc
 
     @app.post("/api/runs/{identifier}/cancel")
     def cancel_run(identifier: str, request: Request):
         try:
+            if request.app.state.jobs.get(identifier, detail=False).get("kind", "run") != "run":
+                raise KeyError(identifier)
             return request.app.state.jobs.cancel(identifier)
         except KeyError as exc:
             raise HTTPException(404, "回测不存在") from exc

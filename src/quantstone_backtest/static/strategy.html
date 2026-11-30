@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-23"><link rel="stylesheet" href="/research.css?v=20261130-23"><script defer src="/app.js?v=20261130-23"></script><script type="module" src="/editor.js?v=20261130-23"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-24"><link rel="stylesheet" href="/research.css?v=20261130-24"><script defer src="/app.js?v=20261130-24"></script><script type="module" src="/editor.js?v=20261130-24"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
@@ -86,7 +86,8 @@
             <article class="return-analysis-card"><h3>月收益</h3><p>每月复合收益率</p><div id="monthly-return-bars" class="return-analysis-chart"></div></article>
             <article class="return-analysis-card"><h3>月收益分布</h3><p>区间出现次数</p><div id="monthly-return-distribution" class="return-analysis-chart"></div></article>
             <article class="return-analysis-card"><h3>日收益分布</h3><p>区间出现次数</p><div id="daily-return-distribution" class="return-analysis-chart"></div></article>
-            <article class="return-analysis-card heatmap-card"><h3>日收益热力图</h3><p>红色上涨，绿色下跌；颜色越深表示波动越大</p><div id="return-heatmap" class="return-heatmap"></div></article>
+            <article class="return-analysis-card heatmap-card"><h3>周收益热力图</h3><p>每行一年，按周比较收益表现</p><div id="weekly-return-heatmap" class="return-heatmap"></div></article>
+            <article class="return-analysis-card heatmap-card"><h3>月收益热力图</h3><p>每行一年，按月比较收益表现</p><div id="monthly-return-heatmap" class="return-heatmap"></div></article>
           </div>
         </section>
         <section id="result-details" class="result-detail-page" hidden><header><div><h2 id="result-detail-title">交易明细</h2><p id="result-detail-description">回测期间的实际成交记录</p></div><span id="result-detail-count">0 条记录</span></header><div id="detail-date-toolbar" class="detail-date-toolbar" hidden><label>开始日期<input id="detail-date-start" type="date"></label><span>至</span><label>结束日期<input id="detail-date-end" type="date"></label><button id="detail-date-query" class="primary" type="button">查询</button><button id="detail-date-all" class="text-button" type="button">全部日期</button><span id="detail-date-summary"></span></div><div id="detail-content" class="table-container"><p class="hint">运行回测后查看明细。</p></div></section>
