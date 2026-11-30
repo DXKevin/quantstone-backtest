@@ -36,17 +36,21 @@ def run(directory: Path):
     config = RunConfig.model_validate(read_json(directory / "config.json"))
     preview_curve = []
     last_preview_write = 0.0
+    last_stage = None
     def progress(value):
-        nonlocal last_preview_write
+        nonlocal last_preview_write, last_stage
         value = dict(value)
         point = value.pop("equity_point", None)
         if point:
             preview_curve.append(point)
-        write_json(directory / "progress.json", value)
         current = time.monotonic()
-        if point and (current - last_preview_write >= .02 or value.get("completed") == value.get("total")):
-            write_json(directory / "preview.json", {"equity_curve": preview_curve})
+        if (current - last_preview_write >= .1 or value.get("stage") != last_stage
+                or value.get("completed") == value.get("total")):
+            if preview_curve:
+                write_json(directory / "preview.json", {"equity_curve": preview_curve})
+            write_json(directory / "progress.json", value)
             last_preview_write = current
+            last_stage = value.get("stage")
     progress({"stage": "loading", "completed": 0, "total": 1})
     client = None
     if config.source == "sdk":

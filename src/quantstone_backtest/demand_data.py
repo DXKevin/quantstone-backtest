@@ -1,7 +1,7 @@
 """Internal per-run cache. Strategies do not manage subscriptions."""
 import re
 
-from .data import INDEX_DAILY, demo_benchmark, demo_data, sdk_data
+from .data import CALENDAR, INDEX_DAILY, demo_benchmark, demo_data, sdk_data
 from .security_names import NAMECHANGE, SecurityNameResolver
 
 
@@ -9,14 +9,17 @@ class DemandData:
     def __init__(self, config, client=None):
         self.config, self.client = config, client
         self.cache = {}
+        self.calendar = None
         self.bundle = self._read([])
 
     def _read(self, symbols):
         c = self.config
         if c.source == "demo":
             return demo_data(c.start, c.end, symbols, c.frequency)
+        if self.calendar is None:
+            self.calendar = self.client.read(CALENDAR, exchange="SSE").to_pylist()
         return sdk_data(self.client, c.start, c.end, symbols, c.frequency,
-                        minute_label=c.minute_label)
+                        minute_label=c.minute_label, calendar=self.calendar)
 
     def load(self, symbol):
         if symbol in self.cache:

@@ -330,3 +330,63 @@ def test_demo_source_rejects_misleading_long_horizon(tmp_path):
         )
         assert response.status_code == 422
         assert '最多 90 天' in response.json()['detail']
+
+
+def test_conditional_run_polling_invalidates_on_progress_and_logs(tmp_path, monkeypatch):
+    from quantstone_backtest.storage import write_json
+    with TestClient(create_app(tmp_path / "runs", data_source="demo")) as client:
+        identifier = "d" * 32
+        directory = tmp_path / "runs" / identifier
+        write_json(directory / "job.json", {"id": identifier, "kind": "run", "status": "completed"})
+        write_json(directory / "result.json", {"equity_curve": []})
+        path = f"/api/runs/{identifier}"
+        first = client.get(path)
+        assert first.status_code == 200
+        tag = first.headers["etag"]
+        # An unchanged request must not read the large detail payload.
+        original_get = client.app.state.jobs.get
+        def guard(identifier, detail=True, **kwargs):
+            assert detail is False
+            return original_get(identifier, detail=detail, **kwargs)
+        with monkeypatch.context() as patch:
+            patch.setattr(client.app.state.jobs, "get", guard)
+            unchanged = client.get(path, headers={"If-None-Match": tag})
+        assert unchanged.status_code == 304
+        assert unchanged.content == b""
+        (directory / "console.log").write_text("new log")
+        changed = client.get(path, headers={"If-None-Match": tag})
+        assert changed.status_code == 200
+        assert changed.json()["console"] == "new log"
+        assert changed.headers["etag"] != tag
+        tag = changed.headers["etag"]
+        write_json(directory / "progress.json", {"completed": 2})
+        assert client.get(path, headers={"If-None-Match": tag}).status_code == 200
+
+
+def test_streaming_results_remain_incremental_with_conditional_polling(tmp_path):
+    with TestClient(create_app(tmp_path / "runs", data_source="demo")) as client:
+        response = client.post("/api/runs", headers=HEADERS, json={
+            "name": "增量显示验证", "strategy": "import time\ndef handle_bar(ctx):\n    time.sleep(0.03)",
+            "start": "2026-11-02", "end": "2026-11-30",
+        })
+        assert response.status_code == 201
+        identifier = response.json()["id"]
+        tag = None
+        partial_counts = set()
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            response = client.get(f"/api/runs/{identifier}", headers={"If-None-Match": tag} if tag else {})
+            if response.status_code == 200:
+                tag = response.headers["etag"]
+                value = response.json()
+                if value["status"] == "completed":
+                    assert len(partial_counts) >= 2
+                    assert len(value["result"]["equity_curve"]) > max(partial_counts)
+                    break
+                assert value["status"] == "running"
+                count = len(value.get("preview", {}).get("equity_curve", []))
+                if 0 < count < value.get("progress", {}).get("total", 0):
+                    partial_counts.add(count)
+            time.sleep(.02)
+        else:
+            raise AssertionError("streaming run did not complete")

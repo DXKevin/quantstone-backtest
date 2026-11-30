@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from .storage import read_json, write_json
+from .storage import read_json, write_json, file_revision, read_tail
 
 
 def now():
@@ -125,7 +125,14 @@ class JobManager:
                 self._stop(process)
             return job
 
-    def get(self, identifier, detail=True):
+    def revision(self, identifier):
+        path = self.path(identifier)
+        return file_revision(path / name for name in (
+            "job.json", "config.json", "progress.json", "result.json",
+            "preview.json", "console.log", "error.log",
+        ))
+
+    def get(self, identifier, detail=True, *, include_result=True):
         path = self.path(identifier)
         job = read_json(path / "job.json")
         job.setdefault("instrument_type", "stock")
@@ -133,15 +140,15 @@ class JobManager:
         job["progress"] = read_json(path / "progress.json", {})
         if detail:
             job["config"] = read_json(path / "config.json")
-            if job["status"] == "completed":
+            if include_result and job["status"] == "completed":
                 job["result"] = read_json(path / "result.json")
-            preview = read_json(path / "preview.json")
+            preview = read_json(path / "preview.json") if include_result and job["status"] != "completed" else None
             if preview and job["status"] != "completed":
                 job["preview"] = preview
             console = path / "console.log"
-            job["console"] = console.read_text(encoding="utf-8", errors="replace")[-16000:] if console.exists() else ""
+            job["console"] = read_tail(console)
             error_console = path / "error.log"
-            job["error_console"] = error_console.read_text(encoding="utf-8", errors="replace")[-16000:] if error_console.exists() else ""
+            job["error_console"] = read_tail(error_console)
         return job
 
     def list(self):

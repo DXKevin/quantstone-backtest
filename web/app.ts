@@ -69,14 +69,19 @@ function showError(message: string) {
   $("notice").textContent = message; $("notice").hidden = !message;
   if (message) scrollTo({top: 0, behavior: "smooth"});
 }
+let cachedDetail: {path: string; etag: string; value: unknown} | undefined;
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, {...options, headers: {"Content-Type": "application/json", "X-Quantstone-Client": "workbench", ...options.headers}});
+  const conditional = (!options.method || options.method === "GET") && /^\/api\/(runs|previews|simulations)\/[a-f0-9]{32}$/.test(path);
+  const cached = conditional && cachedDetail?.path === path ? cachedDetail : undefined;
+  const response = await fetch(path, {...options, headers: {"Content-Type": "application/json", "X-Quantstone-Client": "workbench", ...(cached ? {"If-None-Match": cached.etag} : {}), ...options.headers}});
+  if(response.status === 304 && cached) return cached.value as T;
   const result = await response.json() as T & ApiErrorResponse;
   if (!response.ok) {
     let detail = result.detail;
     if (Array.isArray(detail)) detail = detail.map(item => `${item.loc.join(".")}: ${item.msg}`).join("\n");
     throw new Error(detail || "请求失败");
   }
+  if(conditional && response.headers.get("ETag")) cachedDetail = {path, etag: response.headers.get("ETag")!, value: result};
   return result;
 }
 const fmt = (value: string | number, places = 2) => Number(value).toLocaleString("zh-CN", {minimumFractionDigits: places, maximumFractionDigits: places});
@@ -450,18 +455,18 @@ function render() {
   if(result)$("chart-summary").textContent=String(result.equity_curve.length)+" 个交易日"+(result.benchmark?.symbol?" · 基准 "+result.benchmark.symbol:" · 未设置基准");
   if (result) renderResultCharts(result);
   else if (previewRows.length && metrics) { renderChartRangePreview();chart(previewRows,metrics); dailyReturnChart(previewRows); tradeChart([]); $("chart-summary").textContent=`已回放 ${previewRows.length} / ${progress.total || "—"} 个交易日`; }
-  else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } if(!$<HTMLElement>("result-returns").hidden)renderReturnAnalysis(result);detail(); if(!simulationId)renderWorkspace();
+  else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } if(!$<HTMLElement>("result-returns").hidden)renderReturnAnalysis(result);if(!$( "result-details").hidden)detail(); if(!simulationId)renderWorkspace();
 }
 async function selectRun(id: string) {
-  if(chartWindowJob!==id){chartWindow={start:0,end:1};chartWindowJob=id}selected = id; clearTimeout(timer); const current = await api<Job>(`/api/runs/${id}`); if (selected !== id) return; job = current; render();
+  if(chartWindowJob!==id){chartWindow={start:0,end:1};chartWindowJob=id}selected = id; clearTimeout(timer); const current = await api<Job>(`/api/runs/${id}`); if (selected !== id) return; if(job !== current) { job = current; render(); }
   if (job.status === "running") {
-    timer = setTimeout(() => selectRun(id).catch(reason => showError(errorMessage(reason))), 30);
+    timer = setTimeout(() => selectRun(id).catch(reason => showError(errorMessage(reason))), document.hidden ? 1000 : 100);
   } else { await loadStrategies(); await loadHistory(); }
 }
 async function selectPreview(id:string){
-  clearTimeout(previewTimer);const current=await api<Job>(`/api/previews/${id}`);if(previewJob?.id!==id)return;previewJob=current;renderWorkspace();
+  clearTimeout(previewTimer);const current=await api<Job>(`/api/previews/${id}`);if(previewJob?.id!==id)return;if(previewJob!==current){previewJob=current;renderWorkspace();}
   const button=$<HTMLButtonElement>("compile-button");
-  if(current.status==="running")previewTimer=setTimeout(()=>selectPreview(id).catch(reason=>{button.disabled=false;$("workspace-run-status").textContent="预览失败";$("workspace-log").textContent=errorMessage(reason)}),30);
+  if(current.status==="running")previewTimer=setTimeout(()=>selectPreview(id).catch(reason=>{button.disabled=false;$("workspace-run-status").textContent="预览失败";$("workspace-log").textContent=errorMessage(reason)}),document.hidden ? 1000 : 100);
   else button.disabled=false;
 }
 async function loadHistory() {

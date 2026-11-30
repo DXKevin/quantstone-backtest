@@ -103,10 +103,11 @@ def demo_benchmark(start, end, symbol):
     return rows
 
 
-def sdk_data(client, start, end, symbols, frequency, progress=None, minute_label="end"):
+def sdk_data(client, start, end, symbols, frequency, progress=None, minute_label="end", calendar=None):
     progress = progress or (lambda value: None)
     warmup = start - timedelta(days=45)
-    calendar = client.read(CALENDAR, exchange="SSE").to_pylist()
+    if calendar is None:
+        calendar = client.read(CALENDAR, exchange="SSE").to_pylist()
     sessions = sorted({as_date(r["cal_date"]) for r in calendar if r["is_open"] == 1 and start <= as_date(r["cal_date"]) <= end})
     if not sessions:
         raise ValueError("数据服务未返回区间内交易日历")

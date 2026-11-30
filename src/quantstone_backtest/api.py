@@ -39,6 +39,14 @@ def host_name(value):
     return name if separator and port.isdigit() else value
 
 
+def conditional_detail(request, manager, identifier):
+    revision = manager.revision(identifier)
+    headers = {"ETag": revision, "Cache-Control": "private, no-cache"}
+    if request.headers.get("if-none-match") == revision:
+        return Response(status_code=304, headers=headers)
+    return JSONResponse(manager.get(identifier), headers=headers)
+
+
 def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_root=None, data_source=None):
     data_source = data_source or os.environ.get("QUANTSTONE_DATA_SOURCE", "sdk")
     if data_source not in {"demo", "sdk"}:
@@ -230,20 +238,21 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
     @app.get("/api/previews/{identifier}")
     def get_preview(identifier: str, request: Request):
         try:
-            preview = request.app.state.jobs.get(identifier)
+            manager = request.app.state.jobs
+            preview = manager.get(identifier, detail=False)
             if preview.get("kind") != "preview":
                 raise KeyError(identifier)
-            return preview
+            return conditional_detail(request, manager, identifier)
         except KeyError as exc:
             raise HTTPException(404, "编译预览不存在") from exc
 
     @app.get("/api/runs/{identifier}")
     def get_run(identifier: str, request: Request):
         try:
-            run = request.app.state.jobs.get(identifier)
+            run = request.app.state.jobs.get(identifier, detail=False)
             if run.get("kind", "run") != "run":
                 raise KeyError(identifier)
-            return run
+            return conditional_detail(request, request.app.state.jobs, identifier)
         except KeyError as exc:
             raise HTTPException(404, "回测不存在") from exc
 
@@ -292,7 +301,7 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
     @app.get("/api/simulations/{identifier}")
     def get_simulation(identifier: str, request: Request):
         try:
-            return request.app.state.simulations.get(identifier)
+            return conditional_detail(request, request.app.state.simulations, identifier)
         except KeyError as exc:
             raise HTTPException(404, "模拟盘不存在") from exc
 

@@ -241,3 +241,31 @@ def test_simulation_missing_target_data_is_not_accepted(monkeypatch):
         to_pylist=lambda: [{"trade_date": "2026-11-04", "close": 100}]))
     with pytest.raises(ValueError, match="尚未更新"):
         data.load_benchmark("000300.SH")
+
+
+def test_simulation_revision_and_list_cache_follow_result_changes(tmp_path, monkeypatch):
+    from quantstone_backtest.storage import write_json
+    import quantstone_backtest.simulations as module
+    jobs = JobManager(tmp_path / "runs")
+    manager = SimulationManager(tmp_path / "simulations", jobs, data_source="demo",
+                                scheduler=False, clock=lambda: datetime(2026, 11, 4, 19, tzinfo=SHANGHAI))
+    try:
+        item = manager.create(source_run(), SimulationCreate(source_run_id="b"*32, name="缓存验证"))
+        identifier = item["id"]
+        before = manager.revision(identifier)
+        manager.list()
+        original = module.read_json
+        reads = []
+        def read(path, *args):
+            reads.append(path.name)
+            return original(path, *args)
+        monkeypatch.setattr(module, "read_json", read)
+        manager.list()
+        assert "result.json" not in reads
+        write_json(manager.path(identifier) / "result.json", {"equity_curve": [{"date":"2026-11-04","net_value":"1.1"}]})
+        assert manager.revision(identifier) != before
+        assert abs(manager.list()[0]["recent_returns"][0]["strategy"]-.1) < 1e-10
+        assert "result.json" in reads
+    finally:
+        manager.close()
+        jobs.close()

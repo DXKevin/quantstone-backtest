@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .config import RunConfig
 from .models import SHANGHAI
-from .storage import read_json, write_json
+from .storage import read_json, write_json, file_revision
 
 
 def shanghai_now() -> datetime:
@@ -82,6 +82,7 @@ class SimulationManager:
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
         self.thread = None
+        self.recent_cache = {}
         if scheduler:
             self.thread = threading.Thread(target=self._schedule_loop, daemon=True)
             self.thread.start()
@@ -159,7 +160,7 @@ class SimulationManager:
     def _reconcile(self, record: dict) -> dict:
         if record.get("status") != "running" or not record.get("last_job_id"):
             return record
-        job = self.jobs.get(record["last_job_id"])
+        job = self.jobs.get(record["last_job_id"], detail=False)
         if job["status"] == "running":
             return record
         executions_path = self.path(record["id"]) / "executions.json"
@@ -171,6 +172,7 @@ class SimulationManager:
             "finished_at": job.get("finished_at"), "error": job.get("error"),
         }
         if job["status"] == "completed":
+            job = self.jobs.get(record["last_job_id"])
             curve = job["result"].get("equity_curve") or []
             if job["result"].get("simulation_no_session"):
                 record.update(status="idle", last_error=None,
@@ -200,6 +202,17 @@ class SimulationManager:
         self._write(record)
         return record
 
+    def revision(self, identifier):
+        with self.lock:
+            record = self._reconcile(self._read(identifier))
+            directory = self.path(identifier)
+            token = file_revision(directory / name for name in (
+                "simulation.json", "config.json", "result.json", "executions.json",
+            ))
+            if record.get("last_job_id"):
+                token = token[:-1] + self.jobs.revision(record["last_job_id"])[1:]
+            return token
+
     def get(self, identifier: str, detail=True) -> dict:
         with self.lock:
             record = self._reconcile(self._read(identifier))
@@ -209,10 +222,16 @@ class SimulationManager:
                 value["result"] = read_json(self.path(identifier) / "result.json")
                 value["executions"] = list(reversed(read_json(self.path(identifier) / "executions.json", [])))
                 if record.get("last_job_id"):
-                    value["job"] = self.jobs.get(record["last_job_id"])
+                    value["job"] = self.jobs.get(record["last_job_id"], include_result=False)
             else:
-                result = read_json(self.path(identifier) / "result.json", {}) or {}
-                value["recent_returns"] = recent_returns(result.get("equity_curve") or [])
+                result_path = self.path(identifier) / "result.json"
+                revision = file_revision([result_path])
+                cached = self.recent_cache.get(identifier)
+                if cached is None or cached[0] != revision:
+                    result = read_json(result_path, {}) or {}
+                    cached = (revision, recent_returns(result.get("equity_curve") or []))
+                    self.recent_cache[identifier] = cached
+                value["recent_returns"] = [dict(point) for point in cached[1]]
             return value
 
     def list(self) -> list[dict]:
