@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-27"><link rel="stylesheet" href="/research.css?v=20261130-27"><script defer src="/app.js?v=20261130-27"></script><script type="module" src="/editor.js?v=20261130-27"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-28"><link rel="stylesheet" href="/research.css?v=20261130-28"><script defer src="/app.js?v=20261130-28"></script><script type="module" src="/editor.js?v=20261130-28"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
@@ -84,9 +84,9 @@
         <section id="result-returns" class="return-analysis-page" hidden>
           <header><div><h2>收益分析</h2><p>按日、周、月观察收益表现与分布</p></div><span id="return-analysis-count">0 个交易日</span></header>
           <div class="return-analysis-grid">
-            <article class="return-analysis-card"><h3>周收益</h3><p>每周复合收益率</p><div id="weekly-return-bars" class="return-analysis-chart"></div></article>
+            <article class="return-analysis-card"><h3>周收益</h3><p>每周复合收益率</p><div id="weekly-return-bars" class="return-analysis-chart"></div><div id="weekly-return-bars-range" class="return-chart-range" hidden></div></article>
             <article class="return-analysis-card"><h3>周收益分布</h3><p>区间出现次数</p><div id="weekly-return-distribution" class="return-analysis-chart"></div></article>
-            <article class="return-analysis-card"><h3>月收益</h3><p>每月复合收益率</p><div id="monthly-return-bars" class="return-analysis-chart"></div></article>
+            <article class="return-analysis-card"><h3>月收益</h3><p>每月复合收益率</p><div id="monthly-return-bars" class="return-analysis-chart"></div><div id="monthly-return-bars-range" class="return-chart-range" hidden></div></article>
             <article class="return-analysis-card"><h3>月收益分布</h3><p>区间出现次数</p><div id="monthly-return-distribution" class="return-analysis-chart"></div></article>
             <article class="return-analysis-card"><h3>日收益分布</h3><p>区间出现次数</p><div id="daily-return-distribution" class="return-analysis-chart"></div></article>
             <article class="return-analysis-card heatmap-card"><h3>周收益热力图</h3><p>横轴为年份，纵轴为周次；格内标注该周首个交易日</p><div id="weekly-return-heatmap" class="return-heatmap"></div></article>
