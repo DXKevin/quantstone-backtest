@@ -62,6 +62,14 @@ let scope: StrategyScope = "all", collapsedFolders = new Set<string>();
 try { collapsedFolders = new Set<string>(JSON.parse(localStorage.getItem("quantstone.strategyFolders.collapsed") || "[]")); } catch {}
 try { if(localStorage.getItem("quantstone.chartScale")==="log")chartScaleMode="log" } catch {}
 const simulationId = document.body.classList.contains("simulation-report") ? new URLSearchParams(location.search).get("id") : null;
+document.querySelectorAll<HTMLAnchorElement>("[data-main-nav]").forEach(link => {
+  const active=link.dataset.mainNav===(simulationId?"simulations":"research");
+  link.classList.toggle("active",active);
+  if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+  if(!simulationId&&link.dataset.mainNav==="research")link.onclick=event=>{
+    event.preventDefault(); $("back-button").click();
+  };
+});
 let simulationStatus = "等待运行";
 const isStrategyPage = document.body.classList.contains("strategy-page");
 const getStrategyCode = () => window.quantstoneEditor?.getValue() ?? $<HTMLTextAreaElement>("strategy").value;

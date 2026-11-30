@@ -217,3 +217,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offse
 
 /* Keep running progress in the header flow, clear of performance metrics. */
 .result-hero{flex-wrap:wrap;gap:6px 12px}.result-title{flex-wrap:wrap;gap:4px 12px;flex:1}.result-title p{flex-wrap:wrap;gap:4px 12px;white-space:normal}.result-title p span{white-space:nowrap}#progress-text:empty{display:none}
+
+/* Consistent primary navigation across research and simulation pages. */
+.topbar nav,.simulation-page .topbar nav{display:flex;gap:28px}
+.topbar nav a,.topbar nav a:not(.active){display:flex;white-space:nowrap}
+.topbar nav a.active:after{display:block;content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#6f98f4}
+@media(max-width:700px){.topbar nav,.simulation-page .topbar nav{gap:14px}}
