@@ -72,7 +72,7 @@ npm run build:web
 
 运行服务不需要 Node.js，仓库已提交构建后的 `static/app.js`、`static/editor.js` 和 `static/simulations.js`。修改相应的 `web/*.ts` 后需要执行类型检查并重新构建。
 
-可选浏览器验证（先启动本地服务）：
+可选浏览器验证（脚本会启动独立的 demo 服务和临时数据目录，不会修改 `var/` 中的策略与报告）：
 
 ```bash
 .venv/bin/python -m pip install playwright
