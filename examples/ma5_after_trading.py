@@ -15,11 +15,13 @@ def init(context):
         transfer_rate=0.00001,
     )
     context.state.selected = []
+    context.state.plan = []
     context.log("MA5 策略初始化")
 
 
 def after_trading(context):
-    """盘后选股，并为下一交易日开盘生成委托。"""
+    """盘后选股，为下一交易日保存交易计划。"""
+    context.state.plan = []
     selected = []
     positions = {
         item["symbol"]: item
@@ -45,16 +47,22 @@ def after_trading(context):
 
         if not was_above and is_above and quantity == 0:
             selected.append(symbol)
-            context.order_all(symbol, "buy", price="open")
+            context.state.plan.append((symbol, "buy"))
             context.log(
                 f"盘后选中 {symbol}：close={current_close}, ma5={current_ma5}; "
                 "下一交易日按开盘价全仓买入"
             )
         elif was_above and not is_above and sellable > 0:
-            context.order_all(symbol, "sell", price="open")
+            context.state.plan.append((symbol, "sell"))
             context.log(
                 f"盘后移出 {symbol}：close={current_close}, ma5={current_ma5}; "
                 "下一交易日按开盘价清仓"
             )
 
     context.state.selected = selected
+
+
+def handle_bar(context):
+    for symbol, side in context.state.plan:
+        context.order_all(symbol, side, price="open")
+    context.state.plan = []

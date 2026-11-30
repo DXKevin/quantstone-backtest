@@ -57,7 +57,7 @@ def test_direct_order_loads_symbol_and_code_controls_fees():
             c.order("600000.SH", "buy", 100)
         if c.now.day == 3:
             c.order("000002.SZ", "buy", 100)
-    result, data = run(SimpleNamespace(init=init, before_trading=before))
+    result, data = run(SimpleNamespace(init=init, handle_bar=before))
     assert len(data.cache) == 2
     assert len(result["trades"]) == 2
     assert result["trades"][0]["timestamp"].startswith("2026-11-02T09:30")
@@ -72,9 +72,10 @@ def test_after_close_loads_history_once_and_future_trade():
         observations.append(len(rows))
         assert len({b.start for b in rows}) == len(rows)
         assert all(b.end <= c.now for b in rows)
-        if c.now.day == 2:
+    def handle(c):
+        if c.now.day == 3:
             c.order("600000.SH", "buy", 100)
-    result, _ = run(SimpleNamespace(after_trading=after))
+    result, _ = run(SimpleNamespace(after_trading=after, handle_bar=handle))
     assert observations == [2, 3, 4]
     assert result["trades"][0]["timestamp"].startswith("2026-11-03T09:30")
 
@@ -85,7 +86,7 @@ def test_no_fee_changes_after_init_or_reserved_orders():
     def init(c):
         c.order("000001.SZ", "buy", 100)
         c.set_fees(minimum_commission=0)
-    with pytest.raises(ValueError, match="费用仅"):
+    with pytest.raises(ValueError, match="仅允许在 handle_bar"):
         run(SimpleNamespace(init=init))
 
 
@@ -104,3 +105,18 @@ def test_bad_symbol_and_unsupported_frequency_are_explicit():
         run(SimpleNamespace(handle_bar=lambda c: c.current("688001.SH")))
     with pytest.raises(ValueError, match="日线回测"):
         run(SimpleNamespace(handle_bar=lambda c: c.current("000001.SZ", "1m")))
+
+
+def test_daily_on_demand_open_does_not_publish_future_close():
+    snapshots = []
+    def handle(c):
+        current = c.current('600000.SH')
+        assert current.start == c.now
+        assert current.close is None and current.vwap is None
+        assert all(b.end < c.now for b in c.history('600000.SH'))
+        if not snapshots:
+            c.order('600000.SH','buy',100)
+        snapshots.append(current)
+    result, _ = run(SimpleNamespace(handle_bar=handle))
+    assert Decimal(result['trades'][0]['price']) == snapshots[0].open
+    assert result['trades'][0]['timestamp'].startswith('2026-11-02T09:30')

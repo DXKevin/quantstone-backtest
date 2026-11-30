@@ -24,11 +24,11 @@ if (textarea && parent) {
     snippetCompletion("def init(context):\n    ${}", {label: "init", type: "function", detail: "初始化策略"}),
     snippetCompletion("def before_trading(context):\n    ${}", {label: "before_trading", type: "function", detail: "盘前回调"}),
     snippetCompletion("def before_open(context):\n    ${}", {label: "before_open", type: "function", detail: "09:25 开盘前回调"}),
-    snippetCompletion("def handle_bar(context):\n    ${}", {label: "handle_bar", type: "function", detail: "行情回调"}),
+    snippetCompletion("def handle_bar(context):\n    ${}", {label: "handle_bar", type: "function", detail: "交易回调（日线开盘 / 分钟结束）"}),
     snippetCompletion("def after_trading(context):\n    ${}", {label: "after_trading", type: "function", detail: "盘后回调"}),
   ];
   const contextMethods = [
-    snippetCompletion("current(${symbol})", {label: "current", type: "method", detail: "最近已完成行情"}),
+    snippetCompletion("current(${symbol})", {label: "current", type: "method", detail: "日线开盘快照 / 最近已完成行情"}),
     snippetCompletion("history(${symbol}, ${count}, ${frequency})", {label: "history", type: "method", detail: "历史行情"}),
     snippetCompletion("order(${symbol}, ${side}, ${quantity}, price=\"open\")", {label: "order", type: "method", detail: "按下一次开盘价提交委托"}),
     snippetCompletion("order_all(${symbol}, ${side}, price=\"open\")", {label: "order_all", type: "method", detail: "按下一次开盘价全仓买入或清仓"}),

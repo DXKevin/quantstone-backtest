@@ -15,10 +15,12 @@ def init(context):
         sell_tax_rate=0.0005,
         transfer_rate=0.00001,
     )
+    context.state.plan = []
     context.log(f"MA5 策略初始化：{SYMBOL}")
 
 
-def handle_bar(context):
+def after_trading(context):
+    context.state.plan = []
     # 六根日K才能同时计算“上一日 MA5”和“当日 MA5”。
     bars = context.history(SYMBOL, 6, frequency="1d")
     if len(bars) < 6:
@@ -38,14 +40,20 @@ def handle_bar(context):
     sellable = position["sellable"] if position else 0
 
     if not was_above and is_above and quantity == 0:
-        context.order_all(SYMBOL, "buy")
+        context.state.plan.append((SYMBOL, "buy"))
         context.log(
             f"向上突破 MA5：close={current_close}, ma5={current_ma5}; "
             "按下一根日K开盘价全仓买入"
         )
     elif was_above and not is_above and sellable > 0:
-        context.order_all(SYMBOL, "sell")
+        context.state.plan.append((SYMBOL, "sell"))
         context.log(
             f"向下跌破 MA5：close={current_close}, ma5={current_ma5}; "
             f"卖出 {sellable} 股"
         )
+
+
+def handle_bar(context):
+    for symbol, side in context.state.plan:
+        context.order_all(symbol, side, price="open")
+    context.state.plan = []

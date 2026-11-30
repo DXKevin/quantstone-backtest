@@ -291,9 +291,10 @@ def after_trading(c):
     c.state.days += 1
     globals()["dynamic"] = globals().get("dynamic", 0) + 1
     c.history("000001.SZ", 6)
-    if c.state.days == 4:
-        c.order_all("000001.SZ", "buy")
     c.log(f"days={c.state.days},global={counter},dynamic={globals().get('dynamic')}")
+def handle_bar(c):
+    if c.state.days == 3 and not c.orders():
+        c.order("000001.SZ", "buy", 100, limit_price=1)
 """
         item = manager.create(source, SimulationCreate(source_run_id="b"*32, name="状态续跑"))
         manager.tick()

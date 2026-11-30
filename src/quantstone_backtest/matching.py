@@ -150,7 +150,7 @@ class MatchingEngine:
         # Snapshot before executing any order. Strategy callbacks cannot join this open.
         eligible = [o for o in self.orders.values() if o.status == "accepted" and o.symbol in bars
                     and o.price_type == price_type
-                    and (price_type == "open" or o.created_at < bars[o.symbol].start)]
+                    and (price_type == "open" or o.created_at <= bars[o.symbol].start)]
         if price_type == "open":
             self.account.mark({s: b.open for s, b in bars.items()})
         for order in eligible:
