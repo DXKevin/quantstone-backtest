@@ -454,14 +454,16 @@ void (async () => { try { if (isStrategyPage) await openStrategy(location.pathna
 function setDetailTab(tab: DetailTab) { activeTab = tab; detail(); }
 const resultPageCopy: Record<string, [string, string]> = {trades:["交易明细","按日期快速查询撮合引擎产生的实际成交"],positions:["历史持仓","按交易日查看每日收盘后的证券持仓"],logs:["输出日志","策略日志、复权调整、标准输出及运行错误"]};
 function showResultPage(target: string) {
-  const overview = target === "overview",returns=target==="returns"; $("result-overview").hidden = !overview; $("result-returns").hidden=!returns; $("result-details").hidden = overview||returns;
-  document.querySelectorAll<HTMLButtonElement>("[data-result-target]").forEach(item => item.classList.toggle("active", item.dataset.resultTarget === target));
+  const overview = target === "overview",returns=target==="returns",performance=overview||returns; $("result-overview").hidden = !overview; $("result-returns").hidden=!returns; $("result-details").hidden = performance;$("performance-subnav").hidden=!performance;
+  document.querySelectorAll<HTMLButtonElement>("[data-result-target]").forEach(item => item.classList.toggle("active", item.dataset.resultTarget === (performance?"overview":target)));
+  document.querySelectorAll<HTMLButtonElement>("[data-performance-target]").forEach(item=>item.classList.toggle("active",item.dataset.performanceTarget===target));
   if(returns)requestAnimationFrame(()=>renderReturnAnalysis(job?.result));
   else if (!overview) { const [title, description] = resultPageCopy[target] || resultPageCopy.trades; $("result-detail-title").textContent = title; $("result-detail-description").textContent = description; setDetailTab(target as DetailTab); }
   else if (job) requestAnimationFrame(render);
   scrollTo({top:0,behavior:"auto"});
 }
 document.querySelectorAll<HTMLButtonElement>("[data-result-target]").forEach(button => button.onclick = () => showResultPage(button.dataset.resultTarget || "overview"));
+document.querySelectorAll<HTMLButtonElement>("[data-performance-target]").forEach(button=>button.onclick=()=>showResultPage(button.dataset.performanceTarget||"overview"));
 document.querySelectorAll<HTMLButtonElement>("[data-chart-series]").forEach(button=>button.onclick=()=>{const key=button.dataset.chartSeries as ChartSeriesKey;chartSeriesVisibility[key]=!chartSeriesVisibility[key];button.setAttribute("aria-pressed",String(chartSeriesVisibility[key]));if(job)render()});
 if(isStrategyPage){
   $<HTMLButtonElement>("detail-date-query").onclick=()=>{tradeDateStart=$<HTMLInputElement>("detail-date-start").value;tradeDateEnd=$<HTMLInputElement>("detail-date-end").value;if(tradeDateStart&&tradeDateEnd&&tradeDateStart>tradeDateEnd){[tradeDateStart,tradeDateEnd]=[tradeDateEnd,tradeDateStart]}detail();};

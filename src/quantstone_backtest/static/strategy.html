@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-26"><link rel="stylesheet" href="/research.css?v=20261130-26"><script defer src="/app.js?v=20261130-26"></script><script type="module" src="/editor.js?v=20261130-26"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-27"><link rel="stylesheet" href="/research.css?v=20261130-27"><script defer src="/app.js?v=20261130-27"></script><script type="module" src="/editor.js?v=20261130-27"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
@@ -49,13 +49,16 @@
   <section id="results-pane" class="work-pane" hidden>
     <div class="result-layout">
       <aside class="result-sidebar" aria-label="回测结果导航">
-        <button class="active" data-result-target="overview">收益概览</button>
-        <button data-result-target="returns">收益分析</button>
+        <button class="active" data-result-target="overview">回测绩效</button>
         <button data-result-target="trades">交易明细</button>
         <button data-result-target="positions">历史持仓</button>
         <button data-result-target="logs">输出日志</button>
       </aside>
       <div class="result-content">
+        <nav id="performance-subnav" class="performance-subnav" aria-label="回测绩效页面">
+          <button class="active" type="button" data-performance-target="overview">绩效概览</button>
+          <button type="button" data-performance-target="returns">收益分析</button>
+        </nav>
         <section id="result-overview" class="panel results-panel">
           <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="export-button" class="secondary" disabled>导出结果</button></div></header>
           <div class="progress-track"><progress id="progress" max="1" value="0"></progress><span id="progress-text" class="hint"></span></div>
