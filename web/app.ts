@@ -193,7 +193,7 @@ function resetResult() {
   $("status").textContent = "尚未开始"; $("result-name").textContent = "等待运行"; $<HTMLProgressElement>("progress").value = 0; $("progress-text").textContent = "";
   $("status").className = "status"; $("result-period").textContent = "尚未选择回测区间"; $("result-environment").textContent = "—"; $("chart-summary").textContent = "每日收盘后的账户净值";
   $("demo-warning").hidden = true;
-  ["return-value", "annualized-return-value", "drawdown-value", "sharpe-value", "volatility-value", "positive-day-value", "equity-value", "trades-value", "latest-net-value"].forEach(id => { $(id).textContent = "—"; $(id).classList.remove("positive", "negative"); }); $("result-duration").textContent = "—";
+  ["return-value", "annualized-return-value", "drawdown-value", "sharpe-value", "volatility-value", "positive-day-value", "equity-value", "trades-value"].forEach(id => { $(id).textContent = "—"; $(id).classList.remove("positive", "negative"); }); $("result-duration").textContent = "—";
   $<HTMLButtonElement>("cancel-button").hidden = true; $<HTMLButtonElement>("export-button").disabled = true; emptyChart("运行策略后，在这里查看累计收益。", "chart"); emptyChart("暂无日收益数据", "daily-return-chart"); emptyChart("暂无成交", "trade-chart");
   ["weekly-return-bars","weekly-return-distribution","monthly-return-bars","monthly-return-distribution","daily-return-bars","daily-return-distribution","weekly-return-heatmap","monthly-return-heatmap"].forEach(id=>emptyChart("暂无收益数据",id));$("return-analysis-count").textContent="0 个交易日";
   emptyChart("编译后显示临时回放曲线", "workspace-chart"); $("workspace-return").textContent = "—"; $("workspace-chart-caption").textContent = "编译后显示"; $("workspace-run-status").textContent = "尚未编译"; $("workspace-log").textContent = "编译后显示临时回放日志，不生成正式报告。";
@@ -438,12 +438,12 @@ function render() {
   $("sharpe-value").textContent = metrics?.sharpe === undefined ? "—" : fmt(metrics.sharpe, 2); $("volatility-value").textContent = metrics?.benchmark_return == null ? "—" : percent(metrics.benchmark_return); $("positive-day-value").textContent = metrics?.excess_return == null ? "—" : percent(metrics.excess_return);
   $("equity-value").textContent = result ? fmt(result.account.equity) : previewRows.at(-1)?.equity ? fmt(previewRows.at(-1)!.equity!) : "—"; $("trades-value").textContent = result ? String(result.metrics.trade_count) : "—"; $("result-duration").textContent = metrics?.trading_days ? `${metrics.trading_days} 个交易日` : "—";
   if (result) {
-    const account = result.account, tone = (id: string, value: string | number) => $(id).classList.add(Number(value) >= 0 ? "positive" : "negative");
-    $("latest-net-value").textContent = `最新 ${fmt(account.net_value, 4)}`; $("chart-summary").textContent = `${result.equity_curve.length} 个交易日${result.benchmark?.symbol?` · 基准 ${result.benchmark.symbol}`:" · 未设置基准"}`;
+    const tone = (id: string, value: string | number) => $(id).classList.add(Number(value) >= 0 ? "positive" : "negative");
+    $("chart-summary").textContent = `${result.equity_curve.length} 个交易日${result.benchmark?.symbol?` · 基准 ${result.benchmark.symbol}`:" · 未设置基准"}`;
     tone("return-value", result.metrics.total_return); if (result.metrics.annualized_return !== undefined) tone("annualized-return-value", result.metrics.annualized_return);
   }
   if (result) renderResultCharts(result);
-  else if (previewRows.length && metrics) { renderChartRangePreview();chart(previewRows,metrics); dailyReturnChart(previewRows); tradeChart([]); $("latest-net-value").textContent=`实时 ${fmt(previewRows.at(-1)!.net_value,4)}`; $("chart-summary").textContent=`已回放 ${previewRows.length} / ${progress.total || "—"} 个交易日`; const tone=(id:string,value:string|number)=>$(id).classList.add(Number(value)>=0?"positive":"negative");tone("return-value",metrics.total_return);if(metrics.annualized_return!==undefined)tone("annualized-return-value",metrics.annualized_return); }
+  else if (previewRows.length && metrics) { renderChartRangePreview();chart(previewRows,metrics); dailyReturnChart(previewRows); tradeChart([]); $("chart-summary").textContent=`已回放 ${previewRows.length} / ${progress.total || "—"} 个交易日`; const tone=(id:string,value:string|number)=>$(id).classList.add(Number(value)>=0?"positive":"negative");tone("return-value",metrics.total_return);if(metrics.annualized_return!==undefined)tone("annualized-return-value",metrics.annualized_return); }
   else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } if(!$<HTMLElement>("result-returns").hidden)renderReturnAnalysis(result);detail(); renderWorkspace();
 }
 async function selectRun(id: string) {
