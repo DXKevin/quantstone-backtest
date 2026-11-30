@@ -10,11 +10,11 @@ from types import MappingProxyType, SimpleNamespace
 
 from .account import Account
 from .matching import MatchingEngine
-from .models import Bar, OpeningBar, FeeModel, SHANGHAI, ZERO, decimal, display_shares, jsonable, money
+from .models import Bar, FeeModel, SHANGHAI, ZERO, decimal, display_shares, jsonable, money
 
 
 class Context:
-    """Trusted strategy API. Completed history and open-only daily snapshots; account snapshots are copies."""
+    """Trusted strategy API. Completed history and daily execution plans; account snapshots are copies."""
 
     def __init__(self, engine):
         self._engine = engine
@@ -40,12 +40,7 @@ class Context:
         return tuple(self._engine.history[(frequency, symbol)][-count:])
 
     def current(self, symbol, frequency=None):
-        """Daily open snapshot during handle_bar; otherwise latest completed bar."""
-        symbol = self._engine.ensure_symbol(symbol)
-        if self._engine.opening_phase and (frequency or self.frequency) == "1d":
-            bar = self._engine.events[self.now.date()][self.now]["open"].get(symbol)
-            if bar is not None:
-                return OpeningBar(bar.symbol, bar.start, bar.end, bar.open)
+        """Latest completed bar; daily plans cannot read the unfinished daily bar."""
         rows = self.history(symbol, 1, frequency)
         return rows[-1] if rows else None
 
@@ -85,7 +80,7 @@ class Context:
 
     def _require_trading_callback(self):
         if self._engine.active_callback != "handle_bar":
-            raise ValueError("下单和撤单仅允许在 handle_bar 中执行；盘前/盘后请保存交易计划")
+            raise ValueError("下单仅允许在 handle_bar 中执行；盘前/盘后请保存交易计划")
 
     def order(self, symbol, side, quantity, limit_price=None, *, price="open"):
         """Submit for the next available open; an optional limit still constrains that open."""
@@ -106,10 +101,6 @@ class Context:
         symbol = self._engine.ensure_symbol(symbol)
         reference = self._engine.last_prices.get(symbol)
         return self._engine.exchange.submit_all(symbol, side, self.now, reference, price_type=price)
-
-    def cancel(self, order_id):
-        self._require_trading_callback()
-        return self._engine.exchange.cancel(order_id, self.now)
 
     def order_value(self, symbol, value, *, price="open"):
         """Buy whole lots within a fixed cash budget (fees included)."""
@@ -182,7 +173,7 @@ class Engine:
         self.initial_bars = list(self.bars)
         self.bars = []
         self.active_callback = None
-        self.opening_phase = False
+        self.daily_plan_phase = False
         self.legacy_handle_bar = False
         handler = getattr(strategy, "handle_bar", None)
         if handler:
@@ -223,11 +214,10 @@ class Engine:
             self.loaded_symbols.add(symbol)
             self.symbols = sorted(self.loaded_symbols)
             self.context.symbols = tuple(self.symbols)  # Legacy informational view.
-        if self.opening_phase:
+        if self.daily_plan_phase:
             bar = self.events[self.now.date()][self.now]["open"].get(symbol)
             if bar is not None:
                 self.last_prices[symbol] = bar.open
-                self.account.mark({symbol: bar.open})
         return symbol
 
     def callback(self, name, *args):
@@ -275,16 +265,15 @@ class Engine:
         events = self.events
         if not resume:
             self.ingest(self.initial_bars)
-        if self.data_loader:
-            for day in self.sessions:
-                starts = [datetime.combine(day, time(9, 30), SHANGHAI)]
-                if self.frequency == "1m":
-                    starts = [starts[0] + timedelta(minutes=i if i < 120 else i + 90) for i in range(240)]
-                for stamp in starts:
-                    end = stamp + timedelta(minutes=1) if self.frequency == "1m" else stamp.replace(hour=15, minute=0)
-                    events[day][stamp]
-                    events[day][end]
-                    self.clock_closes.add(end)
+        for day in self.sessions:
+            starts = [datetime.combine(day, time(9, 30), SHANGHAI)]
+            if self.frequency == "1m":
+                starts = [starts[0] + timedelta(minutes=i if i < 120 else i + 90) for i in range(240)]
+            for stamp in starts:
+                end = stamp + timedelta(minutes=1) if self.frequency == "1m" else stamp.replace(hour=15, minute=0)
+                events[day][stamp]["clock_open"] = True
+                events[day][end]
+                self.clock_closes.add(end)
         if not resume:
             self.initializing = True
             try:
@@ -315,7 +304,8 @@ class Engine:
                 closed = {}
                 daily_closed = {bar.symbol: bar for bar in event["close"] if bar.frequency == "1d"}
                 # Execute opening full-day plans before revealing completed bars.
-                self.exchange.match(daily_closed, timestamp, price_type="vwap")
+                if timestamp.time() == time(15):
+                    self.exchange.match(daily_closed, timestamp, price_type="vwap")
                 self.account.mark({s: b.close for s, b in daily_closed.items()})
                 # Publish all completed frequencies before calling the driving callback.
                 for bar in event["close"]:
@@ -332,24 +322,25 @@ class Engine:
                         self.callback("handle_bar")
                     self.reports()
                 if self.frequency == "1d" and timestamp.time() == time(9, 30):
-                    self.opening_phase = True
+                    self.daily_plan_phase = True
                     try:
                         self.last_prices.update({s: b.open for s, b in event["open"].items()})
-                        self.account.mark({s: b.open for s, b in event["open"].items()})
-                        opening = {s: OpeningBar(b.symbol, b.start, b.end, b.open)
-                                   for s, b in event["open"].items()}
+                        previous = {symbol: rows[-1] for (frequency, symbol), rows in self.history.items()
+                                    if frequency == "1d" and rows}
                         if self.legacy_handle_bar:
-                            self.callback("handle_bar", MappingProxyType(opening))
+                            self.callback("handle_bar", MappingProxyType(previous))
                         else:
                             self.callback("handle_bar")
                     finally:
-                        self.opening_phase = False
+                        self.daily_plan_phase = False
                     self.reports()
-                if event["open"]:
+                if event.get("clock_open") or event["open"]:
                     self.last_prices.update({s: b.open for s, b in event["open"].items()})
                     self.exchange.match(event["open"], timestamp)
                     self.reports()
             self.now = datetime.combine(session, time(15, 1), SHANGHAI)
+            self.exchange.expire(self.now, reason="当日执行窗口结束，未成交")
+            self.reports()
             self.callback("after_trading")
             self.reports()
             snapshot = self.account.snapshot()

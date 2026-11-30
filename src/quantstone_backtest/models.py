@@ -90,21 +90,6 @@ class Bar:
 
 
 @dataclass(frozen=True)
-class OpeningBar:
-    """Snapshot at the daily open; unfinished daily fields are explicitly unavailable."""
-    symbol: str
-    start: datetime
-    end: datetime
-    open: Decimal
-    frequency: str = "1d"
-    high: None = None
-    low: None = None
-    close: None = None
-    volume: None = None
-    vwap: None = None
-
-
-@dataclass(frozen=True)
 class FeeModel:
     commission_rate: Decimal = Decimal("0.0003")
     minimum_commission: Decimal = Decimal("5")

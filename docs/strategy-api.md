@@ -41,7 +41,7 @@ def handle_bar(context):
 | `init(context)` | 整个回测执行一次；可读取预热历史 |
 | `before_trading(context)` | 每个交易日 09:00 执行，先完成可卖数量结转 |
 | `before_open(context)` | 每个交易日 09:25 执行，可使用截至该时点的竞价因子；当日日线尚未完成 |
-| `handle_bar(context)` | 日线于09:30开盘调用；分钟按09:31–11:30、13:01–15:00调用；无预加载股票也会触发 |
+| `handle_bar(context)` | 日线每天提交一次当天交易计划（内部排序时间为09:30，并非还原盘中过程）；分钟按09:31–11:30、13:01–15:00调用；无预加载股票也会触发 |
 | `after_trading(context)` | 每个交易日 15:01 执行 |
 | `on_finish(context)` | 所有交易日结束、剩余订单到期后执行，禁止再下单 |
 
@@ -54,9 +54,9 @@ def handle_bar(context):
 | `on_order(context, order)` | 接受、拒绝、成交、撤销、到期回报；得到订单副本 |
 | `on_trade(context, trade)` | 成交记账完成后执行，此时账户已经更新 |
 
-`context.now` 为有时区模拟时间；`context.frequency` 为 `1d` 或 `1m`。自定义状态和选股结果放到 `context.state`。不要求配置股票池或订阅行情。旧双参数 `handle_bar(context, bars)` 兼容保留，日线开盘的 bars 为仅含开盘价的 OpeningBar 快照；分钟 bars 为该时点已结束的行情，可能为空；`context.symbols` 仅是已加载代码的兼容视图，不是全市场股票列表。
+`context.now` 为有时区模拟时间；`context.frequency` 为 `1d` 或 `1m`。自定义状态和选股结果放到 `context.state`。不要求配置股票池或订阅行情。旧双参数 `handle_bar(context, bars)` 兼容保留，日线 bars 为上一交易日及以前最近已完成的行情；分钟 bars 为该时点已结束的行情，可能为空；`context.symbols` 仅是已加载代码的兼容视图，不是全市场股票列表。
 
-`context.current(symbol, frequency=None)` 在日线开盘 handle_bar 中返回当日 OpeningBar：open 已知，high/low/close/volume/vwap 均为 None；其余时点返回最近已完成的 Bar，没有历史时返回 None。它不保证是当前交易日的 Bar；有停牌或缺口时应检查 Bar.end。首次查询或下单会由后台加载该股票，并自动继续回放、撮合和估值。
+`context.current(symbol, frequency=None)` 返回最近已完成的 Bar，没有历史时返回 None。日线 handle_bar 中截至上一交易日，盘后才包含当日完整日线。它不保证是当前交易日的 Bar；有停牌或缺口时应检查 Bar.end。首次查询或下单会由后台加载该股票，并自动继续回放、撮合和估值。
 
 `context.set_fees(commission_rate=0.0003, minimum_commission=5, sell_tax_rate=0.0005, transfer_rate=0.00001)` 只允许在 init 中首次下单前调用；省略的参数使用上述默认值。不调用则使用默认费率。结果保存 effective_fees 及 loaded_symbols，便于复查。
 
@@ -66,17 +66,17 @@ def handle_bar(context):
 
 `context.history(symbol, count=20, frequency=None)` 返回已完成 Bar 的 tuple。数量不足时返回已有数据，不回填未来数据。分钟任务可以指定 `frequency="1d"`。目前日线任务不加载分钟线；所有任务的分钟历史都不预取开始日前数据。
 
-`context.order(symbol, side, quantity, limit_price=None, *, price="open")` 返回订单编号；普通策略可以忽略返回值。无需预先查询或订阅股票，side 为 `buy/sell`，quantity 单位为股。`price="open"` 日线 handle_bar 中表示按当天已知开盘价尝试成交；分钟模式按下一根 K 线开盘价成交。无 limit_price 时在对应开盘事件尝试成交；有 limit_price 时仍使用实际开盘价，但只有开盘价满足限价才成交。没有已知参考价时需要限价，否则拒单。账户拒绝会保留订单记录和原因，并可在网页订单明细或 `context.orders()` 中查询；参数格式错误直接抛异常，使策略失败。
+`context.order(symbol, side, quantity, limit_price=None, *, price="open")` 返回订单编号；普通策略可以忽略返回值。无需预先查询或订阅股票，side 为 `buy/sell`，quantity 单位为股。`price="open"` 日线 handle_bar 中表示按当天开盘价（由撮合引擎读取）尝试成交；分钟模式按下一根 K 线开盘价成交。无 limit_price 时在对应开盘事件尝试成交；有 limit_price 时仍使用实际开盘价，但只有开盘价满足限价才成交。没有已知参考价时需要限价，否则拒单。账户拒绝会保留订单记录和原因，并可在网页订单明细或 `context.orders()` 中查询；参数格式错误直接抛异常，使策略失败。
 
 `context.order_all(symbol, side, *, price="open")` 用于全仓交易。买入股数会按照下一次实际开盘撮合价、交易费用和 A 股 100 股整手规则动态计算，避免跳空高开导致手工估算的委托被拒；卖出时提交该股票的全部可卖持仓，并继续遵守 T+1。公司行动可能产生小数股，全仓卖出可一次清空这些小数股，普通 `order` 仍只接受整数股数。
 
-所有 `order/order_all/order_value/cancel` 只能在 `handle_bar` 中调用，其他回调会明确报错。盘前或 `after_trading` 只选股和保存 `context.state` 中的计划，下一交易日开盘 `handle_bar` 执行。最后一天的盘后计划不生成订单。引擎自身的成交、撤销和到期不受策略回调规范限制。
+所有 `order/order_all/order_value` 只能在 `handle_bar` 中调用，其他回调会明确报错。盘前或 `after_trading` 只选股和保存 `context.state` 中的计划，下一交易日 `handle_bar` 提交计划。最后一天的盘后计划不生成订单。引擎自身的成交、撤销和到期不受策略回调规范限制。
 
-外部 SDK、文件和自建数据接口由策略作者负责时点正确性；引擎不拦截。内部 `history` 始终只返回已完成 K 线，开盘快照不进入历史。
+外部 SDK、文件和自建数据接口由策略作者负责时点正确性；引擎不拦截。内部 `history` 始终只返回已完成 K 线，没有开盘半根Bar对象。
 
 首版按需加载以单股票、完整任务区间为缓存单位；策略只能查询模拟时点已完成的部分。回测框架不限制加载股票数量、分钟线数量或区间与股票数的乘积；实际能力取决于数据服务和运行环境。真实数据缺失会明确失败。全市场选股数据接口尚未提供。
 
-`context.cancel(order_id)` 返回是否撤销成功；终态订单返回 False。`context.orders()` 返回订单列表副本。
+不提供策略撤单接口；未成交委托自动结束并释放冻结。`context.orders()` 返回订单列表副本。
 
 `context.order_value(symbol, value, price="open")` 按含费现金预算买入。在提交时冻结预算，下一次开盘按实际价计算100股整手数量；不使用其他订单的冻结资金。预算不足一手会拒单。
 
@@ -85,3 +85,10 @@ def handle_bar(context):
 `context.log(message)` 记录带模拟时间的日志；最多 10000 条，每条最多 4000 字符。标准 print 输出也会被捕获并限制大小。
 
 初始账户为空，不支持融资融券和外部入出金。本版策略依赖使用工作进程所在 Python 环境；依赖安装由项目维护者管理。
+
+### 单次执行窗口
+
+- 日线 open 只尝试当天开盘；分钟 open 只尝试下一根市场分钟K线开盘。缺少该股票行情、限价不满足或不利涨跌停时到期，资金不足时拒绝，均释放冻结并记录原因，不等待后续行情重试。
+- 午休前产生的分钟委托可在下午第一根开盘执行；15:00后的委托没有当日下一根，在盘后结束，不跨交易日。
+- vwap 只在计划当日收盘执行一次，不提前使用卖款。分钟模式09:31才首次调用handle_bar，因此不能提交当天全天均价计划。
+- 交易时钟独立于个股行情。停牌/分钟缺口不会把委托执行时间推迟到该股票的下一根有数据的K线。

@@ -72,7 +72,8 @@ def test_before_after_trading_and_daily_history_in_minute_run():
     result = Engine([bar(2), bar(3), bar(2, minute=0), bar(3, op=11, minute=0)],
                     SimpleNamespace(before_trading=before, after_trading=after, handle_bar=handle), frequency='1m', fees=FREE).run()
     assert observed == [('before', 2, 0), ('after', 2, 1), ('before', 3, 1), ('after', 3, 2)]
-    assert result['trades'][0]['price'] == '11'
+    assert not result['trades']
+    assert all(o['status'] == 'expired' for o in result['orders'])
 
 
 def test_after_trading_selection_fills_next_session_at_explicit_open_price():
@@ -238,7 +239,7 @@ def test_strategy_benchmark_is_normalized_and_produces_excess_return():
     assert D(result["metrics"]["excess_return"]) == D("-0.0909090909090909090909090909")
 
 
-def test_corporate_action_cancels_pre_action_pending_order():
+def test_expired_order_does_not_interfere_with_corporate_action():
     def handle(c, bars):
         if c.now.day == 1:
             c.order(S, 'buy', 100)
@@ -249,8 +250,8 @@ def test_corporate_action_cancels_pre_action_pending_order():
         [bar(1), bar(2), bar(3), bar(4, adjustment_ratio=D('1.1'))],
         SimpleNamespace(handle_bar=handle), fees=FREE, initial_cash=2000,
     ).run()
-    assert result['orders'][1]['status'] == 'cancelled'
-    assert result['orders'][1]['reason'] == '公司行动生效，原委托已取消'
+    assert result['orders'][1]['status'] == 'expired'
+    assert result['orders'][1]['reason'] == '本次开盘价低于卖出限价'
     assert result['account']['positions'][0]['quantity'] == 110
 
 
@@ -265,15 +266,13 @@ def test_order_all_includes_fees_when_sizing():
     assert result['orders'][0]['reason'] == '可用资金不足以买入一手'
 
 
-def test_cancel_and_end_expiry_release_reservations():
-    def handle(c, bars):
-        order = c.order(S, 'buy', 100)
-        assert c.portfolio['frozen_cash'] == 1000
-        assert c.cancel(order)
-        assert not c.cancel(order)
+def test_single_attempt_expiry_releases_reservations():
+    def handle(c):
         c.order(S, 'buy', 100, limit_price=9)
+        assert c.portfolio['frozen_cash'] > 0
+        assert not hasattr(c, 'cancel')
     result = Engine([bar()], SimpleNamespace(handle_bar=handle), fees=FREE).run()
-    assert [o['status'] for o in result['orders']] == ['cancelled', 'expired']
+    assert result['orders'][0]['status'] == 'expired'
     assert D(result['account']['frozen_cash']) == 0
     assert result['trades'] == []
 
@@ -283,16 +282,17 @@ def test_limit_orders_only_use_open_not_intrabar_low():
         if c.now.day == 2:
             c.order(S, 'buy', 100, limit_price=9)
     result = Engine([bar(2), bar(3, 11, 8), bar(4, 9)], SimpleNamespace(handle_bar=handle), fees=FREE).run()
-    assert len(result['trades']) == 1
-    assert result['trades'][0]['timestamp'].startswith('2026-11-04')
+    assert not result['trades']
+    assert result['orders'][0]['status'] == 'expired'
 
 
-def test_upper_limit_blocks_and_next_open_can_fill():
+def test_upper_limit_blocks_without_retrying_next_open():
     def handle(c, bars):
         if c.now.day == 2: c.order(S, 'buy', 100)
     result = Engine([bar(2, 11, upper_limit=11), bar(3, 11, upper_limit=11), bar(4, 10, upper_limit=11)],
                     SimpleNamespace(handle_bar=handle), fees=FREE).run()
-    assert result['trades'][0]['timestamp'].startswith('2026-11-04')
+    assert not result['trades']
+    assert result['orders'][0]['status'] == 'expired'
 
 
 def test_order_from_trade_callback_is_rejected_by_strategy_contract():
@@ -379,29 +379,76 @@ def test_trade_callback_cannot_mutate_recorded_fees():
     assert D(result["account"]["total_fees"]) == D("5.01")
 
 
-def test_open_snapshot_hides_unfinished_fields_and_close_updates_history():
+def test_daily_plan_has_only_previous_bars_and_after_trading_has_today():
     seen = []
     def handle(c, bars):
-        assert c.now.hour == 9 and c.now.minute == 30
-        opening = c.current(S)
-        assert opening == bars[S]
-        assert opening.open == (10 if c.now.day == 2 else 13)
-        assert all(getattr(opening, name) is None for name in ('high', 'low', 'close', 'volume', 'vwap'))
+        current = c.current(S)
+        if c.now.day == 2:
+            assert current is None and S not in bars
+        else:
+            assert current == bars[S]
+            assert current.close == 12 and current.end.day == 2
         assert all(row.end < c.now for row in c.history(S))
-        seen.append(('open', c.now.day))
+        seen.append(('plan', c.now.day))
     def after(c):
         assert c.current(S).close == (12 if c.now.day == 2 else 14)
         assert c.history(S)[-1].end.date() == c.now.date()
         seen.append(('close', c.now.day))
     Engine([bar(2,10,12),bar(3,13,14)], SimpleNamespace(handle_bar=handle, after_trading=after)).run()
-    assert seen == [('open',2),('close',2),('open',3),('close',3)]
+    assert seen == [('plan',2),('close',2),('plan',3),('close',3)]
 
 
 @pytest.mark.parametrize('phase', ['init','before_trading','before_open','after_trading','on_finish'])
-@pytest.mark.parametrize('operation', ['order','order_all','order_value','cancel'])
+@pytest.mark.parametrize('operation', ['order','order_all','order_value'])
 def test_trading_operations_require_handle_bar(phase, operation):
     def wrong(c):
         args = {'order':(S,'buy',100), 'order_all':(S,'buy'), 'order_value':(S,1000), 'cancel':('missing',)}
         getattr(c, operation)(*args[operation])
     with pytest.raises(ValueError, match='仅允许在 handle_bar'):
         Engine([bar()], SimpleNamespace(**{phase:wrong})).run()
+
+
+def test_missing_next_minute_expires_even_if_later_bar_exists():
+    def handle(c):
+        if c.now.hour == 9 and c.now.minute == 31:
+            c.order(S, 'buy', 100)
+    result = Engine([bar(minute=0), bar(minute=2)], SimpleNamespace(handle_bar=handle),
+                    frequency='1m', fees=FREE).run()
+    assert not result['trades']
+    order = result['orders'][0]
+    assert order['status'] == 'expired'
+    assert order['updated_at'].startswith('2026-11-02T09:31')
+    assert '缺少有效行情' in order['reason']
+    assert D(result['account']['frozen_cash']) == 0
+
+
+def test_missing_daily_bar_expires_before_later_session():
+    def handle(c):
+        if c.now.day == 3:
+            c.order(S,'buy',100)
+    result = Engine([bar(2),bar(4)],SimpleNamespace(handle_bar=handle),
+                    sessions=[date(2026,11,d) for d in (2,3,4)],fees=FREE).run()
+    assert not result['trades']
+    assert result['orders'][0]['updated_at'].startswith('2026-11-03T09:30')
+
+
+def test_minute_lunch_waits_for_next_open_but_close_does_not_carry_overnight():
+    def handle(c):
+        if (c.now.hour,c.now.minute) in ((11,30),(15,0)):
+            c.order(S,'buy',100)
+    result=Engine([bar(minute=119),bar(minute=210),bar(minute=329),bar(3,minute=0)],
+                  SimpleNamespace(handle_bar=handle),frequency='1m',fees=FREE).run()
+    assert len(result['trades']) == 1
+    assert result['trades'][0]['timestamp'].startswith('2026-11-02T13:00')
+    assert all(o['status'] != 'accepted' for o in result['orders'])
+    assert D(result['account']['frozen_cash']) == 0
+
+
+def test_failed_sell_releases_shares_and_does_not_retry():
+    def handle(c):
+        if c.now.day==2: c.order(S,'buy',100)
+        if c.now.day==3: c.order_all(S,'sell')
+    result=Engine([bar(2),bar(3,9,lower_limit=9),bar(4,10)],SimpleNamespace(handle_bar=handle),fees=FREE).run()
+    assert len(result['trades'])==1
+    assert result['orders'][-1]['status']=='expired'
+    assert result['account']['positions'][0]['sellable']==100

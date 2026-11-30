@@ -24,16 +24,15 @@ if (textarea && parent) {
     snippetCompletion("def init(context):\n    ${}", {label: "init", type: "function", detail: "初始化策略"}),
     snippetCompletion("def before_trading(context):\n    ${}", {label: "before_trading", type: "function", detail: "盘前回调"}),
     snippetCompletion("def before_open(context):\n    ${}", {label: "before_open", type: "function", detail: "09:25 开盘前回调"}),
-    snippetCompletion("def handle_bar(context):\n    ${}", {label: "handle_bar", type: "function", detail: "交易回调（日线开盘 / 分钟结束）"}),
+    snippetCompletion("def handle_bar(context):\n    ${}", {label: "handle_bar", type: "function", detail: "交易计划（日线每日 / 分钟结束）"}),
     snippetCompletion("def after_trading(context):\n    ${}", {label: "after_trading", type: "function", detail: "盘后回调"}),
   ];
   const contextMethods = [
-    snippetCompletion("current(${symbol})", {label: "current", type: "method", detail: "日线开盘快照 / 最近已完成行情"}),
+    snippetCompletion("current(${symbol})", {label: "current", type: "method", detail: "最近已完成行情"}),
     snippetCompletion("history(${symbol}, ${count}, ${frequency})", {label: "history", type: "method", detail: "历史行情"}),
     snippetCompletion("order(${symbol}, ${side}, ${quantity}, price=\"open\")", {label: "order", type: "method", detail: "按下一次开盘价提交委托"}),
     snippetCompletion("order_all(${symbol}, ${side}, price=\"open\")", {label: "order_all", type: "method", detail: "按下一次开盘价全仓买入或清仓"}),
     snippetCompletion("order_value(${symbol}, ${value}, price=\"open\")", {label: "order_value", type: "method", detail: "含费用预算按开盘价买入"}),
-    snippetCompletion("cancel_order(${order_id})", {label: "cancel_order", type: "method", detail: "撤销委托"}),
     snippetCompletion("set_fees(${})", {label: "set_fees", type: "method", detail: "设置交易费用"}),
     snippetCompletion('set_benchmark("${000300.SH}")', {label: "set_benchmark", type: "method", detail: "设置绩效基准指数"}),
     {label: "portfolio", type: "property", detail: "账户与持仓"},

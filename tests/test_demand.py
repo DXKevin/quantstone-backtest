@@ -107,16 +107,17 @@ def test_bad_symbol_and_unsupported_frequency_are_explicit():
         run(SimpleNamespace(handle_bar=lambda c: c.current("000001.SZ", "1m")))
 
 
-def test_daily_on_demand_open_does_not_publish_future_close():
+def test_daily_on_demand_plan_sees_previous_bar_but_executes_today():
     snapshots = []
     def handle(c):
         current = c.current('600000.SH')
-        assert current.start == c.now
-        assert current.close is None and current.vwap is None
+        assert current.end < c.now
+        assert current.close is not None
         assert all(b.end < c.now for b in c.history('600000.SH'))
         if not snapshots:
             c.order('600000.SH','buy',100)
         snapshots.append(current)
-    result, _ = run(SimpleNamespace(handle_bar=handle))
-    assert Decimal(result['trades'][0]['price']) == snapshots[0].open
+    result, data = run(SimpleNamespace(handle_bar=handle))
+    today = next(b for b in data.load('600000.SH') if b.start.date() == date(2026,11,2))
+    assert Decimal(result['trades'][0]['price']) == today.open
     assert result['trades'][0]['timestamp'].startswith('2026-11-02T09:30')

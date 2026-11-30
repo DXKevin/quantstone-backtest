@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import replace
+from datetime import time
 
 from .account import Account
 from .models import Bar, Fill, Order, ZERO, decimal, display_shares, money
@@ -40,6 +41,8 @@ class MatchingEngine:
         try:
             if len(self.orders) > 100_000:
                 raise ValueError("单次回测订单超过上限")
+            if price_type == "vwap" and timestamp.time() > time(9, 30):
+                raise ValueError("全天均价卖单必须在当日交易计划阶段提交，不能追溯全天成交")
             if reference is None or reference <= ZERO:
                 raise ValueError("无已知参考价，请先等待行情或提供限价")
             if side == "buy" and quantity % 100:
@@ -148,13 +151,15 @@ class MatchingEngine:
 
     def match(self, bars: dict[str, Bar], timestamp, *, price_type="open"):
         # Snapshot before executing any order. Strategy callbacks cannot join this open.
-        eligible = [o for o in self.orders.values() if o.status == "accepted" and o.symbol in bars
-                    and o.price_type == price_type
-                    and (price_type == "open" or o.created_at <= bars[o.symbol].start)]
+        eligible = [o for o in self.orders.values() if o.status == "accepted"
+                    and o.price_type == price_type and o.created_at <= timestamp]
         if price_type == "open":
             self.account.mark({s: b.open for s, b in bars.items()})
         for order in eligible:
-            bar = bars[order.symbol]
+            bar = bars.get(order.symbol)
+            if bar is None:
+                self._finish(order, "expired", "本次执行缺少有效行情，委托不顺延", timestamp)
+                continue
             if price_type == "vwap" and (bar.frequency != "1d" or timestamp != bar.end):
                 continue
             price = bar.open if price_type == "open" else bar.vwap
@@ -163,13 +168,17 @@ class MatchingEngine:
                 continue
             if order.limit_price is not None:
                 if order.side == "buy" and price > order.limit_price:
+                    self._finish(order, "expired", "本次开盘价高于买入限价", timestamp)
                     continue
                 if order.side == "sell" and price < order.limit_price:
+                    self._finish(order, "expired", "本次开盘价低于卖出限价", timestamp)
                     continue
             # Conservative model: do not assume a fill at the adverse daily limit.
             if order.side == "buy" and bar.upper_limit is not None and price >= bar.upper_limit:
+                self._finish(order, "expired", "本次价格触及涨停，买入未成交", timestamp)
                 continue
             if order.side == "sell" and bar.lower_limit is not None and price <= bar.lower_limit:
+                self._finish(order, "expired", "本次价格触及跌停，卖出未成交", timestamp)
                 continue
             if order.sizing in ("all_cash", "cash_budget"):
                 order.quantity = self._all_cash_quantity(order, price)
@@ -190,7 +199,7 @@ class MatchingEngine:
             self.reports.append(("order", replace(order)))
             self.reports.append(("trade", fill))
 
-    def expire(self, timestamp):
+    def expire(self, timestamp, reason="回测结束，未成交"):
         for order in self.orders.values():
             if order.status == "accepted":
-                self._finish(order, "expired", "回测结束，未成交", timestamp)
+                self._finish(order, "expired", reason, timestamp)
