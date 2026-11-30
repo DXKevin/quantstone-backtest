@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-48"><link rel="stylesheet" href="/research.css?v=20261130-48"><script defer src="/app.js?v=20261130-48"></script><script type="module" src="/editor.js?v=20261130-48"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-48"><link rel="stylesheet" href="/research.css?v=20261130-49"><script defer src="/app.js?v=20261130-48"></script><script type="module" src="/editor.js?v=20261130-48"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a><nav><a href="/simulations">模拟交易</a></nav></header>
@@ -60,8 +60,8 @@
           <button type="button" data-performance-target="returns">收益分析</button>
         </nav>
         <section id="result-overview" class="panel results-panel">
-          <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span><span id="result-elapsed">耗时 —</span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="create-simulation-button" class="secondary" disabled>创建模拟盘</button><button id="export-button" class="secondary" disabled>导出 Excel</button></div></header>
-          <div class="progress-track"><progress id="progress" max="1" value="0"></progress><span id="progress-text" class="hint"></span></div>
+          <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span><span id="result-elapsed">耗时 —</span><span id="progress-text" aria-live="polite"></span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="create-simulation-button" class="secondary" disabled>创建模拟盘</button><button id="export-button" class="secondary" disabled>导出 Excel</button></div></header>
+          <div class="progress-track"><progress id="progress" max="1" value="0"></progress></div>
           <div id="demo-warning" class="demo-warning" role="note" hidden><strong>当前结果使用合成测试行情</strong><span>仅用于验证回测流程，不能用于评价策略收益或风险。</span></div>
           <div class="performance-strip">
             <article title="期末净值减1"><span>策略收益</span><strong data-performance="total_return" data-format="percent">—</strong></article>
