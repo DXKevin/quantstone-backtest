@@ -3,6 +3,7 @@ type StrategyScope = "all" | "running" | "archived";
 type DetailTab = "positions" | "trades" | "logs";
 type WorkTab = "code" | "results" | "history";
 type ChartSeriesKey = "benchmark" | "strategy" | "excess";
+type ReturnPoint = {date: string; value: number};
 type Row = Record<string, any>;
 
 interface RunSummary extends Row {
@@ -187,6 +188,7 @@ function resetResult() {
   $("demo-warning").hidden = true;
   ["return-value", "annualized-return-value", "drawdown-value", "sharpe-value", "volatility-value", "positive-day-value", "equity-value", "trades-value", "latest-net-value"].forEach(id => { $(id).textContent = "—"; $(id).classList.remove("positive", "negative"); }); $("result-duration").textContent = "—";
   $<HTMLButtonElement>("cancel-button").hidden = true; $<HTMLButtonElement>("export-button").disabled = true; emptyChart("运行策略后，在这里查看累计收益。", "chart"); emptyChart("暂无日收益数据", "daily-return-chart"); emptyChart("暂无成交", "trade-chart");
+  ["weekly-return-bars","weekly-return-distribution","monthly-return-bars","monthly-return-distribution","daily-return-distribution","return-heatmap"].forEach(id=>emptyChart("暂无收益数据",id));$("return-analysis-count").textContent="0 个交易日";
   emptyChart("暂无回测数据", "workspace-chart"); $("workspace-return").textContent = "—"; $("workspace-chart-caption").textContent = "运行回测后显示"; $("workspace-run-status").textContent = "尚未运行"; $("workspace-log").textContent = "运行回测后显示策略日志和引擎状态。";
   $("detail-content").replaceChildren(node("p", "hint", "运行回测后查看明细。"));
 }
@@ -261,6 +263,46 @@ function tradeChart(trades: Row[]) {
   const dates=[...days.keys()].sort();if(!dates.length)return;const rows=dates.map(date=>({date,net_value:"1"})),guide=make("line",{x1:left,y1:3,x2:left,y2:height-8,stroke:"#7b8798","stroke-dasharray":"3 3",opacity:0}),overlay=make("rect",{x:left,y:0,width:right-left,height,fill:"transparent"}),tooltip=node("div","chart-tooltip chart-tooltip-detail");$("trade-chart").append(tooltip);overlay.addEventListener("pointermove",event=>{const index=nearestRowIndex(event,svg,rows,width,left,right,scale),date=dates[index],day=days.get(date)!,px=scale.x(date);guide.setAttribute("x1",String(px));guide.setAttribute("x2",String(px));guide.setAttribute("opacity","1");showChartTooltip(tooltip,px,axis,width,height,`<strong>${date}</strong><span class="buy-text">买入金额：${fmt(day.buy)}</span><span class="sell-text">卖出金额：${fmt(day.sell)}</span><span>成交总额：${fmt(day.buy+day.sell)}</span>`)});overlay.addEventListener("pointerleave",()=>{guide.setAttribute("opacity","0");tooltip.classList.remove("visible")});
 }
 function renderResultCharts(result: BacktestResult) { syncChartRangeControl();renderChartRangePreview();chart(result.equity_curve, result.metrics, result.trades); dailyReturnChart(result.equity_curve); tradeChart(result.trades); }
+
+function dailyReturns(rows: BacktestResult["equity_curve"]): ReturnPoint[] {
+  let previous=1;
+  return rows.map(row=>{const current=Number(row.net_value),value=previous?current/previous-1:0;previous=current;return{date:row.date,value}});
+}
+function periodReturns(rows: ReturnPoint[], period: "week"|"month"): ReturnPoint[] {
+  const grouped=new Map<string,{date:string;growth:number}>();
+  for(const row of rows){
+    const stamp=new Date(`${row.date}T00:00:00Z`);let key=row.date.slice(0,7),label=key;
+    if(period==="week"){const weekday=(stamp.getUTCDay()+6)%7;stamp.setUTCDate(stamp.getUTCDate()-weekday);label=stamp.toISOString().slice(0,10);key=label;}
+    const group=grouped.get(key)||{date:label,growth:1};group.growth*=1+row.value;grouped.set(key,group);
+  }
+  return [...grouped.values()].map(group=>({date:group.date,value:group.growth-1}));
+}
+function returnBarChart(target:string,points:ReturnPoint[],label:string){
+  if(!points.length){emptyChart("暂无收益数据",target);return}
+  const {svg,make,width,height}=svgChart(target,label,250),left=50,right=width-12,top=18,bottom=height-34,values=points.map(point=>point.value),minimum=Math.min(0,...values),maximum=Math.max(0,...values),spread=Math.max(maximum-minimum,.001),y=(value:number)=>bottom-(value-minimum)/spread*(bottom-top),zero=y(0),barWidth=Math.max(1,Math.min(16,(right-left)/points.length*.7));
+  for(let index=0;index<4;index++){const value=minimum+spread*index/3;make("line",{x1:left,y1:y(value),x2:right,y2:y(value),stroke:"#e6ebf1"});make("text",{x:left-7,y:y(value)+4,"text-anchor":"end","font-size":11,fill:"#718096"},`${fmt(value*100,1)}%`)}
+  const tooltip=node("div","chart-tooltip chart-tooltip-detail");$(target).append(tooltip);
+  points.forEach((point,index)=>{const x=left+(index+.5)/points.length*(right-left),py=y(point.value),bar=make("rect",{x:x-barWidth/2,y:Math.min(zero,py),width:barWidth,height:Math.max(1,Math.abs(zero-py)),fill:point.value>=0?"#e85c57":"#49a86b"});bar.addEventListener("pointermove",()=>showChartTooltip(tooltip,x,py,width,height,`<strong>${point.date}</strong><span>收益：${point.value>=0?"+":""}${fmt(point.value*100,2)}%</span>`));bar.addEventListener("pointerleave",()=>tooltip.classList.remove("visible"));});
+  const ticks=Math.min(5,points.length);for(let index=0;index<ticks;index++){const pointIndex=Math.round(index*(points.length-1)/Math.max(1,ticks-1)),x=left+(pointIndex+.5)/points.length*(right-left);make("text",{x,y:height-10,"text-anchor":index===0?"start":index===ticks-1?"end":"middle","font-size":10,fill:"#718096"},points[pointIndex].date)}
+}
+function returnDistribution(target:string,points:ReturnPoint[],label:string){
+  if(!points.length){emptyChart("暂无收益数据",target);return}
+  const values=points.map(point=>point.value),observedMin=Math.min(...values),observedMax=Math.max(...values),padding=Math.max((observedMax-observedMin)*.05,.0005),minimum=observedMin-padding,maximum=observedMax+padding,bins=12,widthPer=(maximum-minimum)/bins,counts=Array.from({length:bins},()=>0);values.forEach(value=>counts[Math.min(bins-1,Math.max(0,Math.floor((value-minimum)/widthPer)))]++);
+  const {make,width,height}=svgChart(target,label,250),left=48,right=width-12,top=18,bottom=height-38,maximumCount=Math.max(1,...counts),barWidth=(right-left)/bins;
+  for(let index=0;index<4;index++){const count=Math.round(maximumCount*index/3),y=bottom-(bottom-top)*index/3;make("line",{x1:left,y1:y,x2:right,y2:y,stroke:"#e6ebf1"});make("text",{x:left-7,y:y+4,"text-anchor":"end","font-size":11,fill:"#718096"},String(count))}
+  const tooltip=node("div","chart-tooltip chart-tooltip-detail");$(target).append(tooltip);counts.forEach((count,index)=>{const x=left+index*barWidth+2,h=(bottom-top)*count/maximumCount,from=minimum+index*widthPer,to=from+widthPer,bar=make("rect",{x,y:bottom-h,width:Math.max(1,barWidth-4),height:h,fill:"#6f96d7"});bar.addEventListener("pointermove",()=>showChartTooltip(tooltip,x+barWidth/2,bottom-h,width,height,`<strong>${fmt(from*100,2)}% 至 ${fmt(to*100,2)}%</strong><span>${count} 次</span>`));bar.addEventListener("pointerleave",()=>tooltip.classList.remove("visible"));});
+  make("text",{x:left,y:height-10,"font-size":10,fill:"#718096"},`${fmt(minimum*100,1)}%`);make("text",{x:right,y:height-10,"text-anchor":"end","font-size":10,fill:"#718096"},`${fmt(maximum*100,1)}%`);
+}
+function returnHeatmap(points:ReturnPoint[]){
+  const target=$("return-heatmap");if(!points.length){emptyChart("暂无收益数据","return-heatmap");return}
+  const namespace="http://www.w3.org/2000/svg",first=new Date(`${points[0].date}T00:00:00Z`),firstWeekday=(first.getUTCDay()+6)%7;first.setUTCDate(first.getUTCDate()-firstWeekday);const last=new Date(`${points.at(-1)!.date}T00:00:00Z`),weeks=Math.floor((last.getTime()-first.getTime())/604800000)+1,cell=14,width=Math.max(900,weeks*cell+60),height=136,svg=document.createElementNS(namespace,"svg");svg.setAttribute("viewBox",`0 0 ${width} ${height}`);svg.style.width=`${width}px`;svg.setAttribute("role","img");svg.setAttribute("aria-label","日收益热力图");target.replaceChildren(svg);const tooltip=node("div","chart-tooltip chart-tooltip-detail");target.append(tooltip);const maximum=Math.max(.0001,...points.map(point=>Math.abs(point.value)));
+  const make=(name:string,attrs:Record<string,string|number>,text?:string)=>{const item=document.createElementNS(namespace,name);Object.entries(attrs).forEach(([key,value])=>item.setAttribute(key,String(value)));if(text!==undefined)item.textContent=text;svg.append(item);return item};["一","二","三","四","五"].forEach((day,index)=>make("text",{x:6,y:34+index*cell,"font-size":10,fill:"#718096"},day));
+  let lastMonth="";for(const point of points){const date=new Date(`${point.date}T00:00:00Z`),weekday=(date.getUTCDay()+6)%7;if(weekday>4)continue;const week=Math.floor((date.getTime()-first.getTime())/604800000),x=34+week*cell,y=22+weekday*cell,opacity=.18+.75*Math.min(1,Math.abs(point.value)/maximum),rect=make("rect",{x,y,width:11,height:11,rx:1,fill:point.value>=0?"#e85c57":"#49a86b",opacity});rect.addEventListener("pointermove",()=>showChartTooltip(tooltip,x,y,width,height,`<strong>${point.date}</strong><span>收益：${point.value>=0?"+":""}${fmt(point.value*100,2)}%</span>`));rect.addEventListener("pointerleave",()=>tooltip.classList.remove("visible"));const month=point.date.slice(0,7);if(month!==lastMonth&&date.getUTCDate()<=7){make("text",{x,y:12,"font-size":10,fill:"#718096"},month);lastMonth=month}}
+}
+function renderReturnAnalysis(result?:BacktestResult){
+  const daily=dailyReturns(result?.equity_curve||[]),weekly=periodReturns(daily,"week"),monthly=periodReturns(daily,"month");$("return-analysis-count").textContent=`${daily.length} 个交易日`;
+  returnBarChart("weekly-return-bars",weekly,"周收益柱状图");returnDistribution("weekly-return-distribution",weekly,"周收益分布图");returnBarChart("monthly-return-bars",monthly,"月收益柱状图");returnDistribution("monthly-return-distribution",monthly,"月收益分布图");returnDistribution("daily-return-distribution",daily,"日收益分布图");returnHeatmap(daily);
+}
 function calculatePreviewMetrics(rows: BacktestResult["equity_curve"]): BacktestResult["metrics"] {
   const values=rows.map(row=>Number(row.net_value)), returns=values.slice(1).map((value,index)=>value/values[index]-1), mean=returns.length?returns.reduce((sum,value)=>sum+value,0)/returns.length:0;
   const volatility=returns.length>1?Math.sqrt(returns.reduce((sum,value)=>sum+(value-mean)**2,0)/returns.length):0; let peak=1, peakDate=rows[0]?.date, drawdown=0, drawdownStart=peakDate, drawdownEnd=peakDate;
@@ -322,7 +364,7 @@ function render() {
   }
   if (result) renderResultCharts(result);
   else if (previewRows.length && metrics) { renderChartRangePreview();chart(previewRows,metrics); dailyReturnChart(previewRows); tradeChart([]); $("latest-net-value").textContent=`实时 ${fmt(previewRows.at(-1)!.net_value,4)}`; $("chart-summary").textContent=`已回放 ${previewRows.length} / ${progress.total || "—"} 个交易日`; const tone=(id:string,value:string|number)=>$(id).classList.add(Number(value)>=0?"positive":"negative");tone("return-value",metrics.total_return);if(metrics.annualized_return!==undefined)tone("annualized-return-value",metrics.annualized_return); }
-  else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } detail(); renderWorkspace();
+  else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } if(!$<HTMLElement>("result-returns").hidden)renderReturnAnalysis(result);detail(); renderWorkspace();
 }
 async function selectRun(id: string) {
   if(chartWindowJob!==id){chartWindow={start:0,end:1};chartWindowJob=id}selected = id; clearTimeout(timer); const current = await api<Job>(`/api/runs/${id}`); if (selected !== id) return; job = current; render();
@@ -394,9 +436,10 @@ void (async () => { try { if (isStrategyPage) await openStrategy(location.pathna
 function setDetailTab(tab: DetailTab) { activeTab = tab; detail(); }
 const resultPageCopy: Record<string, [string, string]> = {trades:["交易明细","按日期快速查询撮合引擎产生的实际成交"],positions:["历史持仓","按交易日查看每日收盘后的证券持仓"],logs:["输出日志","策略日志、复权调整、标准输出及运行错误"]};
 function showResultPage(target: string) {
-  const overview = target === "overview"; $("result-overview").hidden = !overview; $("result-details").hidden = overview;
+  const overview = target === "overview",returns=target==="returns"; $("result-overview").hidden = !overview; $("result-returns").hidden=!returns; $("result-details").hidden = overview||returns;
   document.querySelectorAll<HTMLButtonElement>("[data-result-target]").forEach(item => item.classList.toggle("active", item.dataset.resultTarget === target));
-  if (!overview) { const [title, description] = resultPageCopy[target] || resultPageCopy.trades; $("result-detail-title").textContent = title; $("result-detail-description").textContent = description; setDetailTab(target as DetailTab); }
+  if(returns)requestAnimationFrame(()=>renderReturnAnalysis(job?.result));
+  else if (!overview) { const [title, description] = resultPageCopy[target] || resultPageCopy.trades; $("result-detail-title").textContent = title; $("result-detail-description").textContent = description; setDetailTab(target as DetailTab); }
   else if (job) requestAnimationFrame(render);
   scrollTo({top:0,behavior:"auto"});
 }
@@ -406,6 +449,6 @@ $<HTMLButtonElement>("detail-date-query").onclick=()=>{tradeDateStart=$<HTMLInpu
 $<HTMLButtonElement>("detail-date-all").onclick=()=>{tradeDateStart="";tradeDateEnd="";detail();};
 document.querySelectorAll<HTMLButtonElement>("[data-worktab]").forEach(button => button.onclick = () => setWorktab((button.dataset.worktab || "code") as WorkTab));
 let resultResizeTimer: ReturnType<typeof setTimeout> | undefined;
-window.addEventListener("resize", () => { if (!isStrategyPage || !job || $("result-overview").hidden) return; clearTimeout(resultResizeTimer); resultResizeTimer = setTimeout(render, 120); });
+window.addEventListener("resize", () => { if (!isStrategyPage || !job) return; clearTimeout(resultResizeTimer); resultResizeTimer = setTimeout(()=>$("result-returns").hidden?render():renderReturnAnalysis(job?.result), 120); });
 
 export {};

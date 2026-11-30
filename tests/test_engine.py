@@ -178,10 +178,30 @@ def test_corporate_action_reinvests_into_fractional_shares_and_can_sell_all():
     ]
     assert result['position_history'][2]['positions'][0]['quantity'] == '100.5'
     assert 'corporate_actions' not in result
-    assert result['logs'] == [{
+    assert any(entry == {
         'time': '2026-11-04T09:00:00+08:00',
         'message': f'复权调整 {S}：比例 1.005，持股 100 → 100.5（分红再投资）',
-    }]
+    } for entry in result['logs'])
+
+
+def test_matching_activity_is_written_to_system_logs():
+    def handle(context, bars):
+        if context.now.day == 2:
+            context.order(S, 'buy', 100)
+        elif context.now.day == 3:
+            context.order(S, 'sell', 100)
+        elif context.now.day == 4:
+            context.order(S, 'sell', 100)
+
+    result = Engine(
+        [bar(2), bar(3, 11), bar(4, 12), bar(5, 12)],
+        SimpleNamespace(handle_bar=handle), fees=FREE, initial_cash=2000,
+    ).run()
+
+    messages = [entry['message'] for entry in result['logs']]
+    assert '撮合成交：买入 000001.SZ 100 股，成交价 11 元，成交金额 1100.00 元，费用 0.00 元' in messages
+    assert any(message.startswith('撮合失败：卖出 000001.SZ 100 股；原因：') for message in messages)
+    assert '撮合成交：卖出 000001.SZ 100 股，成交价 12 元，成交金额 1200.00 元，费用 0.00 元' in messages
 
 
 def test_init_clock_uses_first_actual_trading_session():

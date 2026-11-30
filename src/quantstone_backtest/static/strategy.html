@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-22"><link rel="stylesheet" href="/research.css?v=20261130-22"><script defer src="/app.js?v=20261130-22"></script><script type="module" src="/editor.js?v=20261130-22"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-23"><link rel="stylesheet" href="/research.css?v=20261130-23"><script defer src="/app.js?v=20261130-23"></script><script type="module" src="/editor.js?v=20261130-23"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
@@ -12,14 +12,14 @@
     <nav class="strategy-breadcrumb" aria-label="页面路径"><a id="back-button" href="/">‹ 策略列表</a></nav>
     <div class="workbench-heading">
       <div class="workbench-title"><div><h1 id="strategy-title">策略</h1><div id="strategy-instrument" class="instrument-badge"></div></div><p id="strategy-description"></p></div>
-      <div class="workbench-actions"><span id="save-state" hidden></span><button id="save-strategy-button" class="secondary">保存</button></div>
+      <div class="workbench-actions"></div>
     </div>
   </div>
   <div class="workbench-tabs"><a id="result-back-button" class="result-back-link" href="/">‹ 策略列表</a><button class="active" data-worktab="code">策略代码</button><button data-worktab="results">回测报告</button><button data-worktab="history">历史记录</button></div>
   <section id="code-pane" class="work-pane">
     <div class="developer-workspace">
       <section class="strategy-panel panel">
-        <div class="editor-action-bar"><button type="button" id="compile-button">编译</button></div>
+        <div class="editor-action-bar"><span id="save-state" hidden></span><button type="button" id="save-strategy-button">保存</button><button type="button" id="compile-button">编译</button></div>
         <label class="sr-only" for="strategy">Python 策略代码</label><textarea id="strategy" hidden></textarea><div id="strategy-editor" aria-label="Python 策略代码编辑器"></div>
       </section>
       <aside class="workspace-runtime">
@@ -50,6 +50,7 @@
     <div class="result-layout">
       <aside class="result-sidebar" aria-label="回测结果导航">
         <button class="active" data-result-target="overview">收益概览</button>
+        <button data-result-target="returns">收益分析</button>
         <button data-result-target="trades">交易明细</button>
         <button data-result-target="positions">历史持仓</button>
         <button data-result-target="logs">输出日志</button>
@@ -76,6 +77,17 @@
           <section id="daily-return-section" class="wide-chart-section compact-chart-section"><div class="result-section-heading"><div><h3>每日收益</h3><p>红色为上涨，绿色为下跌</p></div></div><div id="daily-return-chart" class="chart secondary-chart"><div class="empty"><strong>暂无每日收益</strong></div></div></section>
           <section id="trade-section" class="wide-chart-section compact-chart-section"><div class="result-section-heading"><div><h3>每日成交</h3><p>红色买入 · 蓝色卖出 · 金额 / 元</p></div></div><div id="trade-chart" class="chart secondary-chart"></div></section>
           <div id="chart-range-control" class="chart-range-control"><span id="chart-range-start-label">—</span><div id="chart-range-track" class="chart-range-track"><svg id="chart-range-preview" viewBox="0 0 1000 36" preserveAspectRatio="none" aria-hidden="true"></svg><div class="chart-range-mask chart-range-mask-left"></div><div class="chart-range-mask chart-range-mask-right"></div><div id="chart-range-selection" class="chart-range-selection" title="拖动选区查看其他时间段"><button id="chart-range-start" class="chart-range-handle chart-range-handle-start" type="button" role="slider" aria-label="图表范围开始"></button><button id="chart-range-end" class="chart-range-handle chart-range-handle-end" type="button" role="slider" aria-label="图表范围结束"></button></div></div><span id="chart-range-end-label">—</span></div>
+        </section>
+        <section id="result-returns" class="return-analysis-page" hidden>
+          <header><div><h2>收益分析</h2><p>按日、周、月观察收益表现与分布</p></div><span id="return-analysis-count">0 个交易日</span></header>
+          <div class="return-analysis-grid">
+            <article class="return-analysis-card"><h3>周收益</h3><p>每周复合收益率</p><div id="weekly-return-bars" class="return-analysis-chart"></div></article>
+            <article class="return-analysis-card"><h3>周收益分布</h3><p>区间出现次数</p><div id="weekly-return-distribution" class="return-analysis-chart"></div></article>
+            <article class="return-analysis-card"><h3>月收益</h3><p>每月复合收益率</p><div id="monthly-return-bars" class="return-analysis-chart"></div></article>
+            <article class="return-analysis-card"><h3>月收益分布</h3><p>区间出现次数</p><div id="monthly-return-distribution" class="return-analysis-chart"></div></article>
+            <article class="return-analysis-card"><h3>日收益分布</h3><p>区间出现次数</p><div id="daily-return-distribution" class="return-analysis-chart"></div></article>
+            <article class="return-analysis-card heatmap-card"><h3>日收益热力图</h3><p>红色上涨，绿色下跌；颜色越深表示波动越大</p><div id="return-heatmap" class="return-heatmap"></div></article>
+          </div>
         </section>
         <section id="result-details" class="result-detail-page" hidden><header><div><h2 id="result-detail-title">交易明细</h2><p id="result-detail-description">回测期间的实际成交记录</p></div><span id="result-detail-count">0 条记录</span></header><div id="detail-date-toolbar" class="detail-date-toolbar" hidden><label>开始日期<input id="detail-date-start" type="date"></label><span>至</span><label>结束日期<input id="detail-date-end" type="date"></label><button id="detail-date-query" class="primary" type="button">查询</button><button id="detail-date-all" class="text-button" type="button">全部日期</button><span id="detail-date-summary"></span></div><div id="detail-content" class="table-container"><p class="hint">运行回测后查看明细。</p></div></section>
       </div>

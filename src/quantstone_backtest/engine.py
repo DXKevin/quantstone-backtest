@@ -10,7 +10,7 @@ from types import MappingProxyType, SimpleNamespace
 
 from .account import Account
 from .matching import MatchingEngine
-from .models import Bar, FeeModel, SHANGHAI, ZERO, decimal, jsonable
+from .models import Bar, FeeModel, SHANGHAI, ZERO, decimal, display_shares, jsonable, money
 
 
 class Context:
@@ -189,10 +189,32 @@ class Engine:
         count = 0
         while self.exchange.reports:
             kind, report = self.exchange.reports.popleft()
+            self._record_execution_report(kind, report)
             self.callback("on_" + kind, deepcopy(report))
             count += 1
             if count > 10_000:
                 raise RuntimeError("订单回调连续产生过多委托，请检查策略")
+
+    def _record_execution_report(self, kind, report):
+        """Write exchange activity to the audit log independently of strategy callbacks."""
+        if len(self.logs) >= 10_000:
+            return
+        side = "买入" if report.side == "buy" else "卖出"
+        if kind == "trade":
+            amount = money(report.price * report.quantity)
+            fee = sum(report.fees.values(), ZERO)
+            message = (
+                f"撮合成交：{side} {report.symbol} {display_shares(report.quantity)} 股，"
+                f"成交价 {report.price} 元，成交金额 {amount} 元，费用 {fee} 元"
+            )
+            self.logs.append({"time": report.timestamp.isoformat(), "message": message})
+            return
+        labels = {"rejected": "撮合失败", "cancelled": "委托取消", "expired": "委托到期"}
+        if kind == "order" and report.status in labels:
+            quantity = "全仓" if report.sizing == "all_cash" and not report.quantity else f"{display_shares(report.quantity)} 股"
+            message = f"{labels[report.status]}：{side} {report.symbol} {quantity}；原因：{report.reason or '未说明'}"
+            timestamp = report.updated_at or report.created_at
+            self.logs.append({"time": timestamp.isoformat(), "message": message})
 
     def run(self):
         events = self.events
