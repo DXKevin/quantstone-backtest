@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 import socket
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import JSONResponse, FileResponse, Response, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -40,11 +40,14 @@ def host_name(value):
 
 
 def conditional_detail(request, manager, identifier):
+    compact = request.query_params.get("view") == "summary"
     revision = manager.revision(identifier)
+    if compact:
+        revision = revision[:-1] + "-summary\""
     headers = {"ETag": revision, "Cache-Control": "private, no-cache"}
     if request.headers.get("if-none-match") == revision:
         return Response(status_code=304, headers=headers)
-    return JSONResponse(manager.get(identifier), headers=headers)
+    return JSONResponse(manager.get(identifier, summary=compact), headers=headers)
 
 
 def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_root=None, data_source=None):
@@ -353,6 +356,23 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
             return request.app.state.simulations.cancel(identifier)
         except KeyError as exc:
             raise HTTPException(404, "模拟盘不存在") from exc
+
+    @app.get("/api/runs/{identifier}/details/{section}")
+    @app.get("/api/simulations/{identifier}/details/{section}")
+    def report_details(identifier: str, section: str, request: Request,
+                       start: str = "", end: str = "", page: int = Query(1, ge=1),
+                       page_size: int = Query(30, ge=1, le=200)):
+        from .report_store import details
+        manager = request.app.state.simulations if "/simulations/" in request.url.path else request.app.state.jobs
+        try:
+            directory = manager.path(identifier)
+            if not (directory / "result.json").exists():
+                raise HTTPException(409, "报告尚未生成")
+            return details(directory, section, start, end, page, page_size)
+        except KeyError as exc:
+            raise HTTPException(404, "报告不存在") from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="web")
     return app

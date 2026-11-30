@@ -32,6 +32,7 @@ class JobManager:
         except BlockingIOError as exc:
             self.file_lock.close()
             raise RuntimeError("此任务目录已由另一个服务使用；仅支持一个 API worker") from exc
+        self.index = {}
         for path in self.root.glob("*/job.json"):
             job = read_json(path)
             if job.get("kind") == "preview":
@@ -40,6 +41,11 @@ class JobManager:
             if job["status"] == "running":
                 job.update(status="interrupted", finished_at=now(), error="服务重启，旧任务结果不作为完成结果")
                 write_json(path, job)
+            self._remember(job)
+
+    def _remember(self, job):
+        if job.get("kind", "run") == "run":
+            self.index[job["id"]] = dict(job)
 
     def path(self, identifier):
         if len(identifier) != 32 or any(c not in "0123456789abcdef" for c in identifier):
@@ -49,7 +55,7 @@ class JobManager:
             raise KeyError(identifier)
         return path
 
-    def submit(self, config, *, kind="run"):
+    def submit(self, config, *, kind="run", checkpoint=None):
         if kind not in {"run", "preview", "simulation"}:
             raise ValueError("未知任务类型")
         with self.lock:
@@ -59,6 +65,8 @@ class JobManager:
             path = self.root / identifier
             path.mkdir()
             write_json(path / "config.json", config.model_dump(mode="json"))
+            if checkpoint is not None and checkpoint.is_file():
+                shutil.copyfile(checkpoint, path / "resume.pkl")
             (path / "strategy.py").write_text(config.strategy, encoding="utf-8")
             job = {"id": identifier, "name": config.name, "status": "running", "created_at": now(),
                    "kind": kind,
@@ -68,6 +76,7 @@ class JobManager:
                    "source": config.source, "frequency": config.frequency,
                    "start": str(config.start), "end": str(config.end)}
             write_json(path / "job.json", job)
+            self._remember(job)
             try:
                 process = subprocess.Popen([sys.executable, "-m", "quantstone_backtest.worker", str(path)],
                                            cwd=path, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -75,6 +84,7 @@ class JobManager:
             except OSError as exc:
                 job.update(status="failed", error=str(exc), finished_at=now())
                 write_json(path / "job.json", job)
+                self._remember(job)
                 raise
             self.active[identifier] = process
             threading.Thread(target=self._watch, args=(identifier, process), daemon=True).start()
@@ -110,6 +120,7 @@ class JobManager:
                 elif not success:
                     job["error"] = read_json(path / "error.json", {}).get("error", "回测进程异常退出")
                 write_json(path / "job.json", job)
+                self._remember(job)
             self.active.pop(identifier, None)
 
     def cancel(self, identifier):
@@ -121,6 +132,7 @@ class JobManager:
             process = self.active.get(identifier)
             job.update(status="cancelled", finished_at=now())
             write_json(path / "job.json", job)
+            self._remember(job)
             if process:
                 self._stop(process)
             return job
@@ -132,7 +144,7 @@ class JobManager:
             "preview.json", "console.log", "error.log",
         ))
 
-    def get(self, identifier, detail=True, *, include_result=True):
+    def get(self, identifier, detail=True, *, include_result=True, summary=False):
         path = self.path(identifier)
         job = read_json(path / "job.json")
         job.setdefault("instrument_type", "stock")
@@ -141,7 +153,11 @@ class JobManager:
         if detail:
             job["config"] = read_json(path / "config.json")
             if include_result and job["status"] == "completed":
-                job["result"] = read_json(path / "result.json")
+                if summary:
+                    from .report_store import summary as report_summary
+                    job["result"] = report_summary(path)
+                else:
+                    job["result"] = read_json(path / "result.json")
             preview = read_json(path / "preview.json") if include_result and job["status"] != "completed" else None
             if preview and job["status"] != "completed":
                 job["preview"] = preview
@@ -152,9 +168,12 @@ class JobManager:
         return job
 
     def list(self):
-        return sorted([self.get(p.parent.name, detail=False) for p in self.root.glob("*/job.json")
-                       if read_json(p).get("kind", "run") == "run"],
-                      key=lambda j: j["created_at"], reverse=True)
+        with self.lock:
+            rows = [dict(value) for value in self.index.values() if value.get("kind", "run") == "run"]
+        for row in rows:
+            if row["status"] == "running":
+                row["progress"] = read_json(self.root / row["id"] / "progress.json", {})
+        return sorted(rows, key=lambda row: row["created_at"], reverse=True)
 
     def close(self):
         with self.lock:

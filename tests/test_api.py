@@ -390,3 +390,23 @@ def test_streaming_results_remain_incremental_with_conditional_polling(tmp_path)
             time.sleep(.02)
         else:
             raise AssertionError("streaming run did not complete")
+
+
+def test_summary_and_paginated_details_routes(tmp_path):
+    from quantstone_backtest.storage import write_json
+    with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
+        identifier = 'e'*32
+        directory = tmp_path / 'runs' / identifier
+        write_json(directory / 'job.json', {'id':identifier,'kind':'run','status':'completed'})
+        write_json(directory / 'result.json', {'equity_curve':[], 'position_history':[
+            {'date':f'2026-11-{day:02}', 'positions':[]} for day in range(1, 21)], 'trades':[]})
+        response = client.get(f'/api/runs/{identifier}?view=summary')
+        assert response.status_code == 200
+        assert response.json()['result']['lazy_details']
+        tag = response.headers['etag']
+        assert client.get(f'/api/runs/{identifier}?view=summary',headers={'If-None-Match':tag}).status_code == 304
+        assert client.get(f'/api/runs/{identifier}',headers={'If-None-Match':tag}).status_code == 200
+        page = client.get(f'/api/runs/{identifier}/details/positions?page=2&page_size=5').json()
+        assert page['total'] == 20
+        assert page['items'][0]['date'] == '2026-11-15'
+        assert client.get(f'/api/runs/{identifier}/details/positions?page=0').status_code == 422

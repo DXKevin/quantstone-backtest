@@ -14,6 +14,8 @@ class DemandData:
 
     def _read(self, symbols):
         c = self.config
+        if symbols and hasattr(self, "history_start") and symbols[0] not in self.incremental_symbols:
+            c = c.model_copy(update={"start": self.history_start})
         if c.source == "demo":
             return demo_data(c.start, c.end, symbols, c.frequency)
         if self.calendar is None:

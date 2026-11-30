@@ -235,9 +235,10 @@ class Engine:
             timestamp = report.updated_at or report.created_at
             self.logs.append({"time": timestamp.isoformat(), "message": message})
 
-    def run(self):
+    def run(self, *, resume=False, checkpoint=None):
         events = self.events
-        self.ingest(self.initial_bars)
+        if not resume:
+            self.ingest(self.initial_bars)
         if self.data_loader:
             for day in self.sessions:
                 starts = [datetime.combine(day, time(9, 30), SHANGHAI)]
@@ -248,11 +249,12 @@ class Engine:
                     events[day][stamp]
                     events[day][end]
                     self.clock_closes.add(end)
-        self.initializing = True
-        try:
-            self.callback("init")
-        finally:
-            self.initializing = False
+        if not resume:
+            self.initializing = True
+            try:
+                self.callback("init")
+            finally:
+                self.initializing = False
         self.reports()
         for index, session in enumerate(self.sessions):
             self.now = datetime.combine(session, time(9), SHANGHAI)
@@ -310,6 +312,8 @@ class Engine:
             })
             self.progress({"completed": index + 1, "total": len(self.sessions), "date": session.isoformat(),
                            "equity_point": self.curve[-1]})
+        if checkpoint:
+            checkpoint(self)
         self.finishing = True
         self.exchange.expire(self.now)
         self.reports()
@@ -369,4 +373,4 @@ def load_strategy(source: str):
     names = ("init", "before_trading", "handle_bar", "after_trading", "on_order", "on_trade", "on_finish")
     if not any(callable(namespace.get(n)) for n in ("before_trading", "handle_bar", "after_trading")):
         raise ValueError("策略至少需要定义一个盘前、行情或盘后回调")
-    return SimpleNamespace(**{n: namespace[n] for n in names if callable(namespace.get(n))})
+    return SimpleNamespace(_namespace=namespace, **{n: namespace[n] for n in names if callable(namespace.get(n))})

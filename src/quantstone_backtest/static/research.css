@@ -213,3 +213,4 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offse
 .simulation-list-card .simulation-state::before{content:"";display:inline-block;width:5px;height:5px;margin-right:7px;border-radius:50%;background:#8b9bb3;vertical-align:middle}
 .simulation-list-card .simulation-state.running::before{background:#3569db}
 .simulation-list-card .simulation-state.error::before{background:#d19738}
+.detail-pagination{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px;border-top:1px solid var(--line);position:sticky;bottom:0;background:#fff}

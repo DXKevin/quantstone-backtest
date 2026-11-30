@@ -1,5 +1,6 @@
 from datetime import datetime
 import time
+import pytest
 from zoneinfo import ZoneInfo
 
 from quantstone_backtest.config import RunConfig
@@ -269,3 +270,58 @@ def test_simulation_revision_and_list_cache_follow_result_changes(tmp_path, monk
     finally:
         manager.close()
         jobs.close()
+
+
+@pytest.mark.parametrize("frequency", ["1d", "1m"])
+def test_checkpoint_resume_matches_full_replay_with_pending_orders(tmp_path, frequency):
+    jobs = JobManager(tmp_path / "runs")
+    manager = SimulationManager(tmp_path / "simulations", jobs, data_source="demo", scheduler=False,
+                                clock=lambda: datetime(2026, 11, 6, 19, tzinfo=SHANGHAI))
+    try:
+        source = source_run()
+        source["config"]["frequency"] = frequency
+        source["config"]["strategy"] = """
+counter = 0
+def init(c):
+    c.set_benchmark("000300.SH")
+    c.state.days = 0
+def after_trading(c):
+    global counter
+    counter += 1
+    c.state.days += 1
+    globals()["dynamic"] = globals().get("dynamic", 0) + 1
+    c.history("000001.SZ", 6)
+    if c.state.days == 4:
+        c.order_all("000001.SZ", "buy")
+    c.log(f"days={c.state.days},global={counter},dynamic={globals().get('dynamic')}")
+"""
+        item = manager.create(source, SimulationCreate(source_run_id="b"*32, name="状态续跑"))
+        manager.tick()
+        first = wait_simulation(manager, item["id"])
+        assert first["result"]["execution"]["mode"] == "replay"
+        manager.tick()
+        resumed = wait_simulation(manager, item["id"])
+        assert resumed["result"]["execution"] == {"mode": "checkpoint", "processed_sessions": 1}
+        from quantstone_backtest.worker import run
+        from quantstone_backtest.storage import write_json, read_json
+        path = tmp_path / "full"
+        write_json(path / "config.json", {**source["config"], "end":"2026-11-06"})
+        run(path)
+        full = read_json(path / "result.json")
+        for key in ["account", "trades", "orders", "equity_curve", "position_history", "logs", "metrics"]:
+            assert resumed["result"][key] == full[key], key
+    finally:
+        manager.close()
+        jobs.close()
+
+
+def test_incompatible_checkpoint_falls_back_explicitly(tmp_path):
+    from quantstone_backtest.worker import run
+    from quantstone_backtest.storage import read_json, write_json
+    config = source_run()['config']
+    write_json(tmp_path / 'config.json', {**config, 'end':'2026-11-05', 'simulation_next_after':'2026-11-04'})
+    (tmp_path / 'resume.pkl').write_bytes(b'corrupt checkpoint')
+    run(tmp_path)
+    result = read_json(tmp_path / 'result.json')
+    assert result['execution']['mode'] == 'replay'
+    assert any('检查点恢复不可用' in row['message'] for row in result['logs'])

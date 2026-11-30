@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const bundle=await build({entryPoints:['web/chart-sampling.ts'],bundle:true,format:'esm',write:false});
+const {extremaIndices,nearestDateIndex}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const values=Array.from({length:100000},(_,i)=>Math.sin(i/50));
+values[12345]=100;values[67890]=-100;values[30000]=null;
+const sampled=extremaIndices(values,2000);
+assert(sampled.includes(12345)&&sampled.includes(67890));
+assert(sampled.includes(30000)&&sampled.includes(29999)&&sampled.includes(30001));
+assert(sampled.length<2010);
+const rows=[{date:'2026-11-02'},{date:'2026-11-03'},{date:'2026-11-06'}];
+assert.equal(nearestDateIndex(rows,Date.parse('2026-11-05')),2);
+assert.equal(nearestDateIndex(rows,Date.parse('2026-11-01')),0);
+assert.equal(nearestDateIndex(rows,Date.parse('2026-11-30')),2);
+console.log(`100000 display points → ${sampled.length}; extrema, missing-data boundaries and exact-date lookup passed.`);

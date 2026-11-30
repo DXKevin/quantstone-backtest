@@ -5,6 +5,7 @@ from decimal import Decimal
 from math import isfinite
 from pathlib import Path
 import threading
+import shutil
 from typing import Literal
 from uuid import uuid4
 
@@ -133,6 +134,13 @@ class SimulationManager:
         write_json(directory / "config.json", config.model_dump(mode="json"))
         if value.start_mode == "continue":
             write_json(directory / "result.json", source_run["result"])
+        if value.start_mode == "continue":
+            try:
+                checkpoint = self.jobs.path(source_run["id"]) / "checkpoint.pkl"
+                if checkpoint.exists():
+                    shutil.copyfile(checkpoint, directory / "checkpoint.pkl")
+            except KeyError:
+                pass
         write_json(directory / "executions.json", [])
         self._write(record)
         try:
@@ -183,6 +191,13 @@ class SimulationManager:
                 execution["error"] = "增量运行没有生成交易日结果"
                 record.update(status="error", last_error=execution["error"])
             else:
+                checkpoint = self.jobs.path(job["id"]) / "checkpoint.pkl"
+                if checkpoint.exists():
+                    temporary = self.path(record["id"]) / ".checkpoint.tmp"
+                    shutil.copyfile(checkpoint, temporary)
+                    temporary.replace(self.path(record["id"]) / "checkpoint.pkl")
+                else:
+                    (self.path(record["id"]) / "checkpoint.pkl").unlink(missing_ok=True)
                 completed_date = curve[-1]["date"]
                 execution["trade_date"] = completed_date
                 write_json(self.path(record["id"]) / "result.json", job["result"])
@@ -213,13 +228,17 @@ class SimulationManager:
                 token = token[:-1] + self.jobs.revision(record["last_job_id"])[1:]
             return token
 
-    def get(self, identifier: str, detail=True) -> dict:
+    def get(self, identifier: str, detail=True, *, summary=False) -> dict:
         with self.lock:
             record = self._reconcile(self._read(identifier))
             value = dict(record)
             if detail:
                 value["config"] = read_json(self.path(identifier) / "config.json")
-                value["result"] = read_json(self.path(identifier) / "result.json")
+                if summary and (self.path(identifier) / "result.json").exists():
+                    from .report_store import summary as report_summary
+                    value["result"] = report_summary(self.path(identifier))
+                else:
+                    value["result"] = read_json(self.path(identifier) / "result.json")
                 value["executions"] = list(reversed(read_json(self.path(identifier) / "executions.json", [])))
                 if record.get("last_job_id"):
                     value["job"] = self.jobs.get(record["last_job_id"], include_result=False)
@@ -267,7 +286,7 @@ class SimulationManager:
                 **base, "source": self.data_source, "end": probe_end,
                 "simulation_next_after": next_after, "simulation_id": identifier,
             })
-            job = self.jobs.submit(config, kind="simulation")
+            job = self.jobs.submit(config, kind="simulation", checkpoint=self.path(identifier) / "checkpoint.pkl")
             record.update(
                 status="running", last_job_id=job["id"], last_error=None,
                 updated_at=timestamp(),

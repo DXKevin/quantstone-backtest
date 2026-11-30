@@ -1,3 +1,4 @@
+import { extremaIndices, nearestDateIndex } from "./chart-sampling";
 import { simulationFailure } from "./simulation-status";
 import {performanceMetrics} from "./performance";
 type RunStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted" | string;
@@ -71,7 +72,7 @@ function showError(message: string) {
 }
 let cachedDetail: {path: string; etag: string; value: unknown} | undefined;
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const conditional = (!options.method || options.method === "GET") && /^\/api\/(runs|previews|simulations)\/[a-f0-9]{32}$/.test(path);
+  const conditional = (!options.method || options.method === "GET") && /^\/api\/(runs|previews|simulations)\/[a-f0-9]{32}(\?view=summary)?$/.test(path);
   const cached = conditional && cachedDetail?.path === path ? cachedDetail : undefined;
   const response = await fetch(path, {...options, headers: {"Content-Type": "application/json", "X-Quantstone-Client": "workbench", ...(cached ? {"If-None-Match": cached.etag} : {}), ...options.headers}});
   if(response.status === 304 && cached) return cached.value as T;
@@ -242,11 +243,11 @@ function syncChartRangeControl(){
   if(!isStrategyPage)return;const control=$("chart-range-control"),start=$<HTMLButtonElement>("chart-range-start"),end=$<HTMLButtonElement>("chart-range-end"),bounds=resultDateBounds(),startLabel=new Date(bounds.start).toISOString().slice(0,10),endLabel=new Date(bounds.end).toISOString().slice(0,10);control.style.setProperty("--range-left",`${chartWindow.start*100}%`);control.style.setProperty("--range-right",`${(1-chartWindow.end)*100}%`);$("chart-range-start-label").textContent=startLabel;$("chart-range-end-label").textContent=endLabel;start.setAttribute("aria-valuemin","0");start.setAttribute("aria-valuemax",String(Math.round(chartWindow.end*1000)));start.setAttribute("aria-valuenow",String(Math.round(chartWindow.start*1000)));start.setAttribute("aria-valuetext",startLabel);end.setAttribute("aria-valuemin",String(Math.round(chartWindow.start*1000)));end.setAttribute("aria-valuemax","1000");end.setAttribute("aria-valuenow",String(Math.round(chartWindow.end*1000)));end.setAttribute("aria-valuetext",endLabel);
 }
 function renderChartRangePreview(){
-  if(!isStrategyPage)return;const rows=job?.result?.equity_curve||job?.preview?.equity_curve||[],svg=document.getElementById("chart-range-preview") as unknown as SVGSVGElement,key=`${job?.id||""}:${rows.length}:${rows.at(-1)?.net_value||""}`;if(key===chartRangePreviewKey)return;chartRangePreviewKey=key;svg.replaceChildren();if(!rows.length)return;const namespace="http://www.w3.org/2000/svg",values=rows.map(row=>Number(row.net_value)),low=Math.min(...values),high=Math.max(...values),spread=Math.max(high-low,.0001),bounds=resultDateBounds(),x=(date:string)=>Math.max(0,Math.min(1000,(Date.parse(`${date}T00:00:00Z`)-bounds.fullStart)/bounds.fullSpan*1000)),y=(value:number)=>31-(value-low)/spread*26,points=rows.map((row,index)=>`${index?"L":"M"} ${x(row.date).toFixed(2)} ${y(values[index]).toFixed(2)}`).join(" "),firstX=x(rows[0].date).toFixed(2),lastX=x(rows.at(-1)!.date).toFixed(2),area=document.createElementNS(namespace,"path"),line=document.createElementNS(namespace,"path");area.setAttribute("d",`M ${firstX} 35 ${points} L ${lastX} 35 Z`);area.setAttribute("class","chart-range-preview-area");line.setAttribute("d",points);line.setAttribute("class","chart-range-preview-line");svg.append(area,line);
+  if(!isStrategyPage)return;const rows=job?.result?.equity_curve||job?.preview?.equity_curve||[],svg=document.getElementById("chart-range-preview") as unknown as SVGSVGElement,key=`${job?.id||""}:${rows.length}:${rows.at(-1)?.net_value||""}`;if(key===chartRangePreviewKey)return;chartRangePreviewKey=key;svg.replaceChildren();if(!rows.length)return;const namespace="http://www.w3.org/2000/svg",values=rows.map(row=>Number(row.net_value)),low=Math.min(...values),high=Math.max(...values),spread=Math.max(high-low,.0001),bounds=resultDateBounds(),x=(date:string)=>Math.max(0,Math.min(1000,(Date.parse(`${date}T00:00:00Z`)-bounds.fullStart)/bounds.fullSpan*1000)),y=(value:number)=>31-(value-low)/spread*26,points=extremaIndices(values,1000).map((index,offset)=>`${offset?"L":"M"} ${x(rows[index].date).toFixed(2)} ${y(values[index]).toFixed(2)}`).join(" "),firstX=x(rows[0].date).toFixed(2),lastX=x(rows.at(-1)!.date).toFixed(2),area=document.createElementNS(namespace,"path"),line=document.createElementNS(namespace,"path");area.setAttribute("d",`M ${firstX} 35 ${points} L ${lastX} 35 Z`);area.setAttribute("class","chart-range-preview-area");line.setAttribute("d",points);line.setAttribute("class","chart-range-preview-line");svg.append(area,line);
 }
 function nearestRowIndex(event: PointerEvent, svg: SVGSVGElement, rows: BacktestResult["equity_curve"], width: number, left: number, right: number, scale: ReturnType<typeof fixedDateScale>) {
   const bounds=svg.getBoundingClientRect(),svgX=(event.clientX-bounds.left)/bounds.width*width,stamp=scale.start+Math.max(0,Math.min(1,(svgX-left)/(right-left)))*scale.span;
-  let index=0,best=Infinity;rows.forEach((row,rowIndex)=>{const distance=Math.abs(Date.parse(`${row.date}T00:00:00Z`)-stamp);if(distance<best){best=distance;index=rowIndex}});return index;
+  return nearestDateIndex(rows, stamp);
 }
 function showChartTooltip(tooltip: HTMLElement, px: number, py: number, width: number, height: number, html: string) {
   tooltip.innerHTML=html;tooltip.style.left=`${Math.max(7,Math.min(93,px/width*100))}%`;tooltip.style.top=`${Math.max(12,Math.min(94,py/height*100))}%`;tooltip.classList.add("visible");
@@ -261,14 +262,14 @@ function chart(rows: BacktestResult["equity_curve"], metrics?: BacktestResult["m
   make("line", {x1:left,y1:y(0),x2:right,y2:y(0),stroke:"#aab4c2","stroke-dasharray":"4 4"});
   const tickCount=Math.min(6,visibleCalendarDays());for(let index=0;index<tickCount;index++){const ratio=tickCount===1?0:index/(tickCount-1),stamp=scale.start+scale.span*ratio,date=new Date(stamp).toISOString().slice(0,10),px=left+(right-left)*ratio;make("text",{x:px,y:height-10,"text-anchor":index===0?"start":index===tickCount-1?"end":"middle","font-size":12,"font-weight":500,fill:"#718096"},date);}
   if (!visibleRows.length) return;
-  const series=[{key:"benchmark" as const,values:benchmarks,color:"#7f9fbd"},{key:"strategy" as const,values,color:"#e85c57"},{key:"excess" as const,values:excess,color:"#75a17e"}].filter(item=>chartSeriesVisibility[item.key]);for(const item of series){const points=item.values.map((value,index)=>value===null?null:`${index?"L":"M"} ${scale.x(visibleRows[index].date)} ${y(value)}`).filter(Boolean).join(" ");if(points)make("path",{d:points,fill:"none",stroke:item.color,"stroke-width":1.25,"stroke-linejoin":"round","data-series":item.key});}
+  const series=[{key:"benchmark" as const,values:benchmarks,color:"#7f9fbd"},{key:"strategy" as const,values,color:"#e85c57"},{key:"excess" as const,values:excess,color:"#75a17e"}].filter(item=>chartSeriesVisibility[item.key]);for(const item of series){let drawing=false;const points=extremaIndices(item.values,Math.ceil(width*2)).map(index=>{const value=item.values[index];if(value===null){drawing=false;return ""}const command=drawing?"L":"M";drawing=true;return `${command} ${scale.x(visibleRows[index].date)} ${y(value)}`}).join(" ");if(points)make("path",{d:points,fill:"none",stroke:item.color,"stroke-width":1.25,"stroke-linejoin":"round","data-series":item.key});}
   const tradeDays=new Map<string,{buy:number;sell:number}>();for(const trade of trades){const date=String(trade.timestamp).slice(0,10);if(!resultDateVisible(date))continue;const day=tradeDays.get(date)||{buy:0,sell:0},amount=Number(trade.price)*Number(trade.quantity);day[trade.side==="buy"?"buy":"sell"]+=amount;tradeDays.set(date,day);}
   const guide=make("line",{x1:left,y1:top,x2:left,y2:bottom,stroke:"#8a97a9","stroke-dasharray":"3 3",opacity:0}),markers=series.map(item=>make("circle",{cx:left,cy:top,r:4,fill:item.color,stroke:"#fff","stroke-width":2,opacity:0})),overlay=make("rect",{x:left,y:top,width:right-left,height:bottom-top,fill:"transparent"}),tooltip=node("div","chart-tooltip chart-tooltip-detail");$("chart").append(tooltip);
-  overlay.addEventListener("pointermove",event=>{const index=nearestRowIndex(event,svg,visibleRows,width,left,right,scale),row=visibleRows[index],originalIndex=rows.indexOf(row),px=scale.x(row.date),py=y(values[index]),previous=originalIndex?Number(rows[originalIndex-1].net_value):1,daily=Number(row.net_value)/previous-1,day=tradeDays.get(row.date)||{buy:0,sell:0},seriesLines=[chartSeriesVisibility.benchmark?`<span><i class="benchmark-dot"></i>基准收益：${benchmarks[index]===null?"—":fmt(benchmarks[index]! *100,2)+"%"}</span>`:"",chartSeriesVisibility.strategy?`<span><i class="strategy-dot"></i>策略收益：${fmt(values[index]*100,2)}%</span>`:"",chartSeriesVisibility.excess?`<span><i class="excess-dot"></i>超额收益：${excess[index]===null?"—":fmt(excess[index]!*100,2)+"%"}</span>`:""].join("");guide.setAttribute("x1",String(px));guide.setAttribute("x2",String(px));guide.setAttribute("opacity","1");series.forEach((item,seriesIndex)=>{const value=item.values[index];if(value===null){markers[seriesIndex].setAttribute("opacity","0");return}markers[seriesIndex].setAttribute("cx",String(px));markers[seriesIndex].setAttribute("cy",String(y(value)));markers[seriesIndex].setAttribute("opacity","1")});showChartTooltip(tooltip,px,py,width,height,`<strong>${row.date}</strong>${seriesLines}<span>当日盈亏：${fmt(daily*100,2)}%</span><span class="buy-text">当日买入：${fmt(day.buy)}</span><span class="sell-text">当日卖出：${fmt(day.sell)}</span>`)});overlay.addEventListener("pointerleave",()=>{guide.setAttribute("opacity","0");markers.forEach(marker=>marker.setAttribute("opacity","0"));tooltip.classList.remove("visible")});
+  overlay.addEventListener("pointermove",event=>{const index=nearestRowIndex(event,svg,visibleRows,width,left,right,scale),row=visibleRows[index],originalIndex=nearestDateIndex(rows,Date.parse(row.date)),px=scale.x(row.date),py=y(values[index]),previous=originalIndex?Number(rows[originalIndex-1].net_value):1,daily=Number(row.net_value)/previous-1,day=tradeDays.get(row.date)||{buy:0,sell:0},seriesLines=[chartSeriesVisibility.benchmark?`<span><i class="benchmark-dot"></i>基准收益：${benchmarks[index]===null?"—":fmt(benchmarks[index]! *100,2)+"%"}</span>`:"",chartSeriesVisibility.strategy?`<span><i class="strategy-dot"></i>策略收益：${fmt(values[index]*100,2)}%</span>`:"",chartSeriesVisibility.excess?`<span><i class="excess-dot"></i>超额收益：${excess[index]===null?"—":fmt(excess[index]!*100,2)+"%"}</span>`:""].join("");guide.setAttribute("x1",String(px));guide.setAttribute("x2",String(px));guide.setAttribute("opacity","1");series.forEach((item,seriesIndex)=>{const value=item.values[index];if(value===null){markers[seriesIndex].setAttribute("opacity","0");return}markers[seriesIndex].setAttribute("cx",String(px));markers[seriesIndex].setAttribute("cy",String(y(value)));markers[seriesIndex].setAttribute("opacity","1")});showChartTooltip(tooltip,px,py,width,height,`<strong>${row.date}</strong>${seriesLines}<span>当日盈亏：${fmt(daily*100,2)}%</span><span class="buy-text">当日买入：${fmt(day.buy)}</span><span class="sell-text">当日卖出：${fmt(day.sell)}</span>`)});overlay.addEventListener("pointerleave",()=>{guide.setAttribute("opacity","0");markers.forEach(marker=>marker.setAttribute("opacity","0"));tooltip.classList.remove("visible")});
 }
 function dailyReturnChart(rows: BacktestResult["equity_curve"]) {
   const entries=rows.map((row,index)=>({row,value:index?Number(row.net_value)/Number(rows[index-1].net_value)-1:Number(row.net_value)-1})).filter(item=>resultDateVisible(item.row.date)),visibleRows=entries.map(item=>item.row),values=entries.map(item=>item.value),{svg,make,width,height}=svgChart("daily-return-chart","每日收益",130), left=58,right=width-15,axis=height/2,amplitude=height/2-17,scale=resultDateScale(left,right),key=job?.id||"empty",limit=Math.max(dailyReturnLimits.get(key)||.01,...values.map(Math.abs));dailyReturnLimits.set(key,limit);const y=(value:number)=>axis-value/limit*amplitude,barWidth=Math.max(.8,(right-left)/visibleCalendarDays()*.72);
-  make("line",{x1:left,y1:axis,x2:right,y2:axis,stroke:"#aeb8c7"}); values.forEach((value,index)=>{const px=scale.x(visibleRows[index].date),py=y(value);const bar=make("rect",{x:px-barWidth/2,y:Math.min(axis,py),width:barWidth,height:Math.max(1,Math.abs(py-axis)),fill:value>=0?"#e95a55":"#4fbd64"}); const title=document.createElementNS("http://www.w3.org/2000/svg","title");title.textContent=`${visibleRows[index].date} ${fmt(value*100,2)}%`;bar.append(title)}); make("text",{x:left-9,y:13,"text-anchor":"end","font-size":11,"font-weight":500,fill:"#718096"},`${fmt(limit*100,1)}%`);make("text",{x:left-9,y:height-6,"text-anchor":"end","font-size":11,"font-weight":500,fill:"#718096"},`-${fmt(limit*100,1)}%`);
+  make("line",{x1:left,y1:axis,x2:right,y2:axis,stroke:"#aeb8c7"}); extremaIndices(values,Math.ceil(width*2)).forEach(index=>{const value=values[index],px=scale.x(visibleRows[index].date),py=y(value);const bar=make("rect",{x:px-barWidth/2,y:Math.min(axis,py),width:barWidth,height:Math.max(1,Math.abs(py-axis)),fill:value>=0?"#e95a55":"#4fbd64"}); const title=document.createElementNS("http://www.w3.org/2000/svg","title");title.textContent=`${visibleRows[index].date} ${fmt(value*100,2)}%`;bar.append(title)}); make("text",{x:left-9,y:13,"text-anchor":"end","font-size":11,"font-weight":500,fill:"#718096"},`${fmt(limit*100,1)}%`);make("text",{x:left-9,y:height-6,"text-anchor":"end","font-size":11,"font-weight":500,fill:"#718096"},`-${fmt(limit*100,1)}%`);
   if(!visibleRows.length)return;const guide=make("line",{x1:left,y1:5,x2:left,y2:height-5,stroke:"#7b8798","stroke-dasharray":"3 3",opacity:0}),overlay=make("rect",{x:left,y:0,width:right-left,height,fill:"transparent"}),tooltip=node("div","chart-tooltip chart-tooltip-detail");$("daily-return-chart").append(tooltip);overlay.addEventListener("pointermove",event=>{const index=nearestRowIndex(event,svg,visibleRows,width,left,right,scale),px=scale.x(visibleRows[index].date);guide.setAttribute("x1",String(px));guide.setAttribute("x2",String(px));guide.setAttribute("opacity","1");showChartTooltip(tooltip,px,y(values[index]),width,height,`<strong>${visibleRows[index].date}</strong><span>当日收益：${fmt(values[index]*100,2)}%</span><span>收盘权益：${visibleRows[index].equity?fmt(visibleRows[index].equity):"—"}</span>`)});overlay.addEventListener("pointerleave",()=>{guide.setAttribute("opacity","0");tooltip.classList.remove("visible")});
 }
 function tradeChart(trades: Row[]) {
@@ -392,10 +393,10 @@ function positionHistoryTable(target: HTMLElement, history: NonNullable<Backtest
   ["展开/收起","日期","持仓数量","总资产","现金","持仓市值","累计盈亏"].forEach(title=>header.append(node("th","",title)));head.append(header);tableElement.append(head);const body=node("tbody");
   const days=[...history].reverse(),defaultOpen=days.find(day=>day.positions.length)?.date;
   for(const day of days){
-    const summary=node("tr","position-day-row"),detailRow=node("tr","position-day-detail"),toggle=node("button","position-toggle","▸");let expanded=false;toggle.type="button";summary.tabIndex=0;const setExpanded=(value:boolean)=>{expanded=value;detailRow.hidden=!value;toggle.textContent=value?"▾":"▸";toggle.setAttribute("aria-label",`${value?"收起":"展开"} ${day.date} 持仓`);summary.setAttribute("aria-expanded",String(value))};setExpanded(day.date===defaultOpen);toggle.onclick=event=>{event.stopPropagation();setExpanded(!expanded)};summary.onclick=()=>setExpanded(!expanded);summary.onkeydown=event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setExpanded(!expanded)}};
+    const summary=node("tr","position-day-row"),detailRow=node("tr","position-day-detail"),toggle=node("button","position-toggle","▸");let expanded=false,drawDetail:(()=>void)|undefined;toggle.type="button";summary.tabIndex=0;const setExpanded=(value:boolean)=>{expanded=value;if(value)drawDetail?.();detailRow.hidden=!value;toggle.textContent=value?"▾":"▸";toggle.setAttribute("aria-label",`${value?"收起":"展开"} ${day.date} 持仓`);summary.setAttribute("aria-expanded",String(value))};setExpanded(day.date===defaultOpen);toggle.onclick=event=>{event.stopPropagation();setExpanded(!expanded)};summary.onclick=()=>setExpanded(!expanded);summary.onkeydown=event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setExpanded(!expanded)}};
     const cells:[Node|string, string, string, string, string, string, string]=[toggle,day.date,`${day.positions.length} 只`,day.equity?fmt(day.equity):"—",day.cash?fmt(day.cash):"—",day.market_value?fmt(day.market_value):"—",day.total_pnl?fmt(day.total_pnl):"—"];
     cells.forEach(value=>{const cell=node("td");value instanceof Node?cell.append(value):cell.textContent=value;summary.append(cell)});body.append(summary);
-    const detailCell=node("td");detailCell.colSpan=7;const inner=node("div","position-detail-inner");table(inner,[["代码 / 名称",row=>securityLabel(row)],["数量",row=>row.quantity],["可卖",row=>row.sellable],["成本价",row=>fmt(row.average_cost,4)],["收盘价",row=>fmt(row.price,4)],["市值",row=>fmt(row.market_value)],["浮动盈亏",row=>fmt(row.unrealized_pnl)]],day.positions);detailCell.append(inner);detailRow.append(detailCell);body.append(detailRow);
+    const detailCell=node("td");detailCell.colSpan=7;const inner=node("div","position-detail-inner");drawDetail=()=>{if(!inner.childElementCount)table(inner,[["代码 / 名称",row=>securityLabel(row)],["数量",row=>row.quantity],["可卖",row=>row.sellable],["成本价",row=>fmt(row.average_cost,4)],["收盘价",row=>fmt(row.price,4)],["市值",row=>fmt(row.market_value)],["浮动盈亏",row=>fmt(row.unrealized_pnl)]],day.positions)};if(expanded)drawDetail();detailCell.append(inner);detailRow.append(detailCell);body.append(detailRow);
   }
   tableElement.append(body);target.append(tableElement);
 }
@@ -413,6 +414,7 @@ function tradeHistoryTable(target:HTMLElement,trades:Row[]){
 }
 function detail() {
   const target = $("detail-content"), result = job?.result;
+  if(result?.lazy_details) { void remoteDetail(); return; }
   const toolbar=$("detail-date-toolbar"),startInput=$<HTMLInputElement>("detail-date-start"),endInput=$<HTMLInputElement>("detail-date-end");
   if (activeTab === "logs") {
     toolbar.hidden=true;
@@ -446,7 +448,7 @@ function render() {
   $("progress-text").textContent = job.status === "running" && progress.total ? `${progress.stage === "loading" ? "加载数据" : "回放交易日"} ${progress.completed}/${progress.total} ${progress.date || ""}` : "";
   $<HTMLButtonElement>("cancel-button").hidden = job.status !== "running"; $<HTMLButtonElement>("export-button").disabled = !job.result; $<HTMLButtonElement>("create-simulation-button").disabled = !job.result || job.status !== "completed";
   const result = job.result, previewRows = job.preview?.equity_curve || [], metrics = result?.metrics || (previewRows.length ? calculatePreviewMetrics(previewRows) : undefined), percent = (value?: string | number) => value === undefined || value === null ? "—" : `${fmt(Number(value) * 100)}%`;
-  const displayMetrics=performanceMetrics(result?.equity_curve || previewRows, result?.trades);
+  const displayMetrics=result?.performance || performanceMetrics(result?.equity_curve || previewRows, result?.trades);
   document.querySelectorAll<HTMLElement>("[data-performance]").forEach(element=>{
     const value=displayMetrics[element.dataset.performance!];
     element.textContent=value==null||!Number.isFinite(value)?"—":element.dataset.format==="percent"?fmt(value*100,2)+"%":fmt(value,2);
@@ -458,7 +460,7 @@ function render() {
   else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } if(!$<HTMLElement>("result-returns").hidden)renderReturnAnalysis(result);if(!$( "result-details").hidden)detail(); if(!simulationId)renderWorkspace();
 }
 async function selectRun(id: string) {
-  if(chartWindowJob!==id){chartWindow={start:0,end:1};chartWindowJob=id}selected = id; clearTimeout(timer); const current = await api<Job>(`/api/runs/${id}`); if (selected !== id) return; if(job !== current) { job = current; render(); }
+  if(chartWindowJob!==id){chartWindow={start:0,end:1};chartWindowJob=id}selected = id; clearTimeout(timer); const current = await api<Job>(`/api/runs/${id}?view=summary`); if (selected !== id) return; if(job !== current) { job = current; render(); }
   if (job.status === "running") {
     timer = setTimeout(() => selectRun(id).catch(reason => showError(errorMessage(reason))), document.hidden ? 1000 : 100);
   } else { await loadStrategies(); await loadHistory(); }
@@ -619,7 +621,7 @@ async function openSimulationReport() {
   async function refresh() {
     clearTimeout(timer);
     try {
-      const item = await api<Row>(`/api/simulations/${simulationId}`), config = item.config || {};
+      const item = await api<Row>(`/api/simulations/${simulationId}?view=summary`), config = item.config || {};
       title.textContent = item.name; document.title = `${item.name} · QuantStone`;
       if(!editing) { mode.value = item.run_mode; time.value = item.scheduled_time; time.disabled = mode.value !== "auto"; }
       const busy = item.status === "running" || !!item.catchup_active;
@@ -648,4 +650,45 @@ async function openSimulationReport() {
     } catch(reason) { showError(errorMessage(reason)); timer = setTimeout(refresh,5000); }
   }
   await refresh();
+}
+
+let detailRequest = 0;
+async function remoteDetail(page=1) {
+  if(!job?.result?.lazy_details)return;
+  const request=++detailRequest, run=job, section=activeTab, mode=logMode;
+  const target=$("detail-content"),toolbar=$("detail-date-toolbar");
+  toolbar.hidden=false;
+  $<HTMLInputElement>("detail-date-start").value=tradeDateStart;
+  $<HTMLInputElement>("detail-date-end").value=tradeDateEnd;
+  $("detail-date-summary").textContent=tradeDateStart||tradeDateEnd?`${tradeDateStart||run.start} 至 ${tradeDateEnd||run.end}`:"全部日期";
+  target.replaceChildren(node("p","hint","加载中…"));
+  try {
+    const prefix=simulationId?`/api/simulations/${simulationId}`:`/api/runs/${run.id}`;
+    const params=new URLSearchParams({page:String(page),page_size:"30",start:tradeDateStart,end:tradeDateEnd});
+    const data=section==="logs"&&mode==="error"?null:await api<{items:Row[];total:number;page:number;pages:number}>(`${prefix}/details/${section}?${params}`);
+    if(request!==detailRequest||job!==run||activeTab!==section||logMode!==mode)return;
+    target.replaceChildren();
+    if(section==="positions")positionHistoryTable(target,[...(data?.items||[])].reverse() as NonNullable<BacktestResult["position_history"]>);
+    else if(section==="trades")tradeHistoryTable(target,data?.items||[]);
+    else {
+      const tabs=node("div","log-tabs");
+      for(const [value,label] of [["normal","正常日志"],["error","错误日志"]] as const){
+        const button=node("button",mode===value?"active":"",label);button.type="button";
+        button.onclick=()=>{logMode=value;void remoteDetail()};tabs.append(button);
+      }
+      const pre=node("pre",`result-log ${mode==="error"?"error-log":""}`);
+      pre.textContent=mode==="error"?[run.error_console,run.error].filter(Boolean).join("\n")||"暂无错误日志":
+        [...(data?.items||[]).map(row=>`${marketTimestamp(row.time)}  ${row.message}`),run.console||""].filter(Boolean).join("\n")||"暂无正常日志";
+      target.append(tabs,pre);
+    }
+    $("result-detail-count").textContent=data?`${data.total} 条记录 · 本页 ${data.items.length} 条`:"错误日志";
+    if(data){
+      const pager=node("div","detail-pagination"),previous=node("button","secondary","上一页"),next=node("button","secondary","下一页");
+      previous.disabled=data.page<=1;next.disabled=data.page>=data.pages;
+      previous.onclick=()=>{void remoteDetail(data.page-1)};next.onclick=()=>{void remoteDetail(data.page+1)};
+      pager.append(previous,node("span","",`${data.page} / ${data.pages}`),next);target.append(pager);
+    }
+  } catch(reason) {
+    if(request===detailRequest)target.replaceChildren(node("p","hint",errorMessage(reason)));
+  }
 }

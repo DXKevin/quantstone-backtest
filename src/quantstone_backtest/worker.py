@@ -3,11 +3,13 @@ import argparse
 import contextlib
 from datetime import timedelta
 import os
+import pickle
 import time
 import traceback
 from pathlib import Path
 
 from .config import RunConfig
+from .checkpoints import save_checkpoint, restore_checkpoint
 from .data import CALENDAR, as_date
 from .demand_data import DemandData
 from .engine import Engine, load_strategy
@@ -59,6 +61,7 @@ def run(directory: Path):
         except ImportError as exc:
             raise RuntimeError("请安装 quantstone-data/sdk/python 后使用真实数据") from exc
         client = QuantStoneClient(os.environ.get("QUANTSTONE_API_URL", "http://127.0.0.1:8000/api/v1"), timeout=120)
+    next_after = config.simulation_next_after
     if config.simulation_next_after is not None:
         first = config.simulation_next_after + timedelta(days=1)
         if client is None:
@@ -74,17 +77,42 @@ def run(directory: Path):
             write_json(directory / "result.json", {"simulation_no_session": True})
             return
         config = config.model_copy(update={"end": min(next_sessions), "simulation_next_after": None})
-    data = DemandData(config, client)
+    progress_callback = lambda p: progress({"stage": "running", **p})
+    engine = None
+    checkpoint_note = ""
+    if next_after is not None and (directory / "resume.pkl").exists():
+        incremental = config.model_copy(update={"start": next_after + timedelta(days=1) if config.source == "sdk" else config.start})
+        data = DemandData(incremental, client)
+        try:
+            engine = restore_checkpoint(directory / "resume.pkl", config, data, progress_callback, next_after)
+        except (EOFError, OSError, TypeError, AttributeError, ImportError, ValueError, pickle.UnpicklingError) as exc:
+            checkpoint_note = f"检查点恢复不可用，完整重放：{exc}"
+    if next_after is not None and (directory / "resume.pkl").exists() and engine is None and not checkpoint_note:
+        checkpoint_note = "检查点版本或区间不匹配，使用完整重放"
+    resumed = engine is not None
+    if engine is None:
+        data = DemandData(config, client)
+        initial_bars = [bar for symbol in config.symbols for bar in data.load(symbol)]
+        strategy = load_strategy(config.strategy)
+        fees = FeeModel(config.commission_rate, config.minimum_commission, config.sell_tax_rate, config.transfer_rate)
+        engine = Engine(initial_bars, strategy, initial_cash=config.initial_cash, fees=fees,
+                        frequency=config.frequency, sessions=data.bundle.sessions, start=config.start, end=config.end,
+                        symbols=config.symbols, data_loader=data.load,
+                        benchmark_loader=data.load_benchmark, progress=progress_callback)
+    else:
+        preview_curve.extend(engine.curve)
+    if checkpoint_note:
+        engine.context.log(checkpoint_note)
+    def checkpoint(engine):
+        try:
+            save_checkpoint(directory / "checkpoint.pkl", engine, config)
+        except Exception as exc:
+            # Unsupported user objects must never prevent a valid backtest result.
+            engine.context.log(f"策略状态无法保存，下次使用完整重放：{exc}")
+    result = engine.run(resume=resumed, checkpoint=checkpoint)
     bundle = data.bundle
-    initial_bars = [bar for symbol in config.symbols for bar in data.load(symbol)]
-    strategy = load_strategy(config.strategy)
-    fees = FeeModel(config.commission_rate, config.minimum_commission, config.sell_tax_rate, config.transfer_rate)
-    engine = Engine(initial_bars, strategy, initial_cash=config.initial_cash, fees=fees,
-                    frequency=config.frequency, sessions=bundle.sessions, start=config.start, end=config.end,
-                    symbols=config.symbols, data_loader=data.load,
-                    benchmark_loader=data.load_benchmark,
-                    progress=lambda p: progress({"stage": "running", **p}))
-    result = engine.run()
+    result["execution"] = {"mode": "checkpoint" if resumed else "replay",
+                           "processed_sessions": len(engine.sessions)}
     data.security_name_resolver(result["loaded_symbols"]).enrich(result, config.end)
     result["data"] = bundle.metadata
     result["configuration"] = config.model_dump(mode="json", exclude={"strategy"})
