@@ -55,6 +55,15 @@ def run(directory: Path):
             raise RuntimeError("请安装 quantstone-data/sdk/python 后使用真实数据") from exc
         client = QuantStoneClient(os.environ.get("QUANTSTONE_API_URL", "http://127.0.0.1:8000/api/v1"), timeout=120)
     data = DemandData(config, client)
+    if config.simulation_next_after is not None:
+        next_sessions = [day for day in data.bundle.sessions if day > config.simulation_next_after]
+        if not next_sessions:
+            raise RuntimeError(
+                f"{config.simulation_next_after} 之后尚无已发布的下一交易日数据"
+            )
+        target = min(next_sessions)
+        config = config.model_copy(update={"end": target, "simulation_next_after": None})
+        data = DemandData(config, client)
     bundle = data.bundle
     initial_bars = [bar for symbol in config.symbols for bar in data.load(symbol)]
     strategy = load_strategy(config.strategy)

@@ -14,6 +14,7 @@ from .config import RunConfig
 from .example import EXAMPLE
 from .excel_export import export_workbook
 from .jobs import JobManager
+from .simulations import SimulationCreate, SimulationManager, SimulationUpdate
 from .strategies import FolderRename, StrategyInput, StrategyStore, StrategyUpdate
 
 
@@ -37,19 +38,24 @@ def host_name(value):
     return name if separator and port.isdigit() else value
 
 
-def create_app(root=None, allowed_hosts=None, strategy_root=None, data_source=None):
+def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_root=None, data_source=None):
     data_source = data_source or os.environ.get("QUANTSTONE_DATA_SOURCE", "sdk")
     if data_source not in {"demo", "sdk"}:
         raise ValueError("QUANTSTONE_DATA_SOURCE 必须为 demo 或 sdk")
     root = Path(root or os.environ.get("QUANTSTONE_BACKTEST_HOME", "var/runs"))
     strategy_root = Path(strategy_root or root.parent / "strategies")
+    simulation_root = Path(simulation_root or root.parent / "simulations")
     accepted_hosts = {host.lower() for host in local_allowed_hosts(allowed_hosts)}
 
     @asynccontextmanager
     async def lifespan(app):
         app.state.jobs = JobManager(root)
         app.state.strategies = StrategyStore(strategy_root)
+        app.state.simulations = SimulationManager(
+            simulation_root, app.state.jobs, data_source=data_source,
+        )
         yield
+        app.state.simulations.close()
         app.state.jobs.close()
 
     app = FastAPI(title="QuantStone Backtest", lifespan=lifespan)
@@ -104,6 +110,10 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, data_source=No
         except KeyError as exc:
             raise HTTPException(404, "策略不存在") from exc
         return FileResponse(Path(__file__).parent / "static" / "strategy.html")
+
+    @app.get("/simulations")
+    def simulation_page():
+        return FileResponse(Path(__file__).parent / "static" / "simulations.html")
 
     @app.get("/api/strategies")
     def list_strategies(request: Request):
@@ -255,6 +265,52 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, data_source=No
             return request.app.state.jobs.cancel(identifier)
         except KeyError as exc:
             raise HTTPException(404, "回测不存在") from exc
+
+    @app.get("/api/simulations")
+    def list_simulations(request: Request):
+        return request.app.state.simulations.list()
+
+    @app.post("/api/simulations", status_code=201)
+    def create_simulation(value: SimulationCreate, request: Request):
+        try:
+            source = request.app.state.jobs.get(value.source_run_id)
+            if source.get("kind", "run") != "run":
+                raise KeyError(value.source_run_id)
+            return request.app.state.simulations.create(source, value)
+        except KeyError as exc:
+            raise HTTPException(404, "来源回测不存在") from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/simulations/{identifier}")
+    def get_simulation(identifier: str, request: Request):
+        try:
+            return request.app.state.simulations.get(identifier)
+        except KeyError as exc:
+            raise HTTPException(404, "模拟盘不存在") from exc
+
+    @app.put("/api/simulations/{identifier}")
+    def update_simulation(identifier: str, value: SimulationUpdate, request: Request):
+        try:
+            return request.app.state.simulations.update(identifier, value)
+        except KeyError as exc:
+            raise HTTPException(404, "模拟盘不存在") from exc
+
+    @app.post("/api/simulations/{identifier}/advance", status_code=202)
+    def advance_simulation(identifier: str, request: Request):
+        try:
+            return request.app.state.simulations.advance(identifier)
+        except KeyError as exc:
+            raise HTTPException(404, "模拟盘不存在") from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/simulations/{identifier}/cancel")
+    def cancel_simulation(identifier: str, request: Request):
+        try:
+            return request.app.state.simulations.cancel(identifier)
+        except KeyError as exc:
+            raise HTTPException(404, "模拟盘不存在") from exc
 
     app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="web")
     return app

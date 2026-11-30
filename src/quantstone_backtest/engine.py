@@ -60,6 +60,24 @@ class Context:
         rows = self._engine.benchmark_loader(self._engine.benchmark_symbol)
         self._engine.benchmark_closes = {row["date"]: decimal(row["close"]) for row in rows}
 
+    def set_simulation_schedule(self, *, suggested_time="18:30", timezone="Asia/Shanghai"):
+        """Declare the default schedule shown when creating a simulation account."""
+        if not self._engine.initializing:
+            raise ValueError("模拟盘建议运行时间仅可在 init 中设置")
+        if self._engine.simulation_schedule is not None:
+            raise ValueError("模拟盘建议运行时间只能设置一次")
+        try:
+            hour, minute = (int(part) for part in str(suggested_time).split(":"))
+        except (TypeError, ValueError):
+            raise ValueError("模拟盘建议运行时间必须使用 HH:MM") from None
+        if not 0 <= hour <= 23 or not 0 <= minute <= 59:
+            raise ValueError("模拟盘建议运行时间必须使用 HH:MM")
+        if timezone != "Asia/Shanghai":
+            raise ValueError("A股模拟盘时区必须是 Asia/Shanghai")
+        self._engine.simulation_schedule = {
+            "suggested_time": f"{hour:02d}:{minute:02d}", "timezone": timezone,
+        }
+
     def order(self, symbol, side, quantity, limit_price=None, *, price="open"):
         """Submit for the next available open; an optional limit still constrains that open."""
         if self._engine.finishing:
@@ -132,6 +150,7 @@ class Engine:
         self.benchmark_closes = {}
         self.benchmark_base = None
         self.benchmark_last = None
+        self.simulation_schedule = None
         self.loaded_symbols = {b.symbol for b in bars}
         self.events = defaultdict(lambda: defaultdict(lambda: {"open": {}, "close": []}))
         self.clock_closes = set()
@@ -324,6 +343,7 @@ class Engine:
             "loaded_symbols": sorted(self.loaded_symbols),
             "position_history": self.position_history,
             "benchmark": {"symbol": self.benchmark_symbol} if self.benchmark_symbol else None,
+            "simulation_schedule": self.simulation_schedule,
             "metrics": {
                 "total_return": total_return,
                 "annualized_return": annualized_return,

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QuantStone · 模拟交易</title><link rel="stylesheet" href="/styles.css?v=20261130-41"><link rel="stylesheet" href="/research.css?v=20261130-41"><script defer src="/simulations.js?v=20261130-41"></script>
+</head>
+<body class="simulation-page">
+<header class="topbar"><a class="brand" href="/"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a><nav><a href="/">策略研究</a><a class="active" href="/simulations">模拟交易</a></nav><div class="topbar-meta"><span class="system-dot"></span> 盘后模拟</div></header>
+<main class="simulation-main"><div id="simulation-notice" role="alert" hidden></div>
+  <section id="simulation-list-view">
+    <div class="page-heading"><div><p class="breadcrumb">工作区 / 模拟交易</p><h1>模拟交易</h1><p class="subhead">从固定回测版本开始，每次推进一个新的交易日。</p></div></div>
+    <section class="strategy-card simulation-list-card"><div class="simulation-list-summary"><strong id="simulation-count">0 个模拟盘</strong><span>自动运行会在指定时间检查下一交易日数据</span></div><div class="strategy-table-wrap"><table class="strategy-table"><thead><tr><th>模拟盘</th><th>来源策略</th><th>启动方式</th><th>运行方式</th><th>数据截止</th><th>状态</th></tr></thead><tbody id="simulation-list"></tbody></table><div id="simulation-empty" class="empty-state" hidden><strong>暂无模拟盘</strong><p>请先进入一份已完成的回测报告创建模拟盘。</p></div></div></section>
+  </section>
+  <section id="simulation-detail-view" hidden>
+    <a class="result-back-link simulation-back" href="/simulations">‹ 模拟盘列表</a>
+    <header class="simulation-detail-header"><div><div class="simulation-title-line"><span id="simulation-status" class="status"></span><h1 id="simulation-title">模拟盘</h1></div><p id="simulation-meta"></p></div><div class="result-actions"><button id="simulation-cancel" class="secondary" hidden>取消运行</button><button id="simulation-advance" class="primary">运行下一交易日</button></div></header>
+    <section class="simulation-settings panel"><form id="simulation-settings-form"><label>运行模式<select id="detail-run-mode"><option value="manual">手工运行</option><option value="auto">自动运行</option></select></label><label>自动运行时间<input id="detail-scheduled-time" type="time"></label><button class="secondary" type="submit">保存运行设置</button><span id="simulation-progress"></span></form></section>
+    <section class="simulation-metrics"><article><span>最新净值</span><strong id="simulation-net-value">—</strong></article><article><span>账户权益</span><strong id="simulation-equity">—</strong></article><article><span>可用资金</span><strong id="simulation-cash">—</strong></article><article><span>持仓数量</span><strong id="simulation-position-count">—</strong></article><article><span>累计推进</span><strong id="simulation-run-count">—</strong></article></section>
+    <section class="panel simulation-chart-panel"><header><div><h2>模拟盘净值</h2><p id="simulation-chart-caption"></p></div><span class="simulation-chart-legend"><i></i>净值<span id="simulation-boundary-legend"><b></b>模拟开始</span></span></header><div id="simulation-chart" class="simulation-chart"></div></section>
+    <div class="simulation-detail-grid"><section class="panel"><div class="panel-heading"><div><span class="section-label">当前持仓</span></div></div><div id="simulation-positions" class="table-container"></div></section><section class="panel"><div class="panel-heading"><div><span class="section-label">每日运行记录</span></div></div><div id="simulation-executions" class="table-container"></div></section></div>
+    <section class="panel"><div class="panel-heading"><div><span class="section-label">最近成交</span></div></div><div id="simulation-trades" class="table-container"></div></section>
+  </section>
+</main></body></html>

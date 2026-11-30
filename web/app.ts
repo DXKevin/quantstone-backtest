@@ -22,6 +22,7 @@ interface BacktestResult extends Row {
   account: Row & {initial_cash: string; available_cash: string; market_value: string; equity: string; realized_pnl: string; unrealized_pnl: string; total_pnl: string; total_fees: string; net_value: string; positions: Row[]};
   equity_curve: Array<{date: string; equity?: string; net_value: string; benchmark_net_value?: string; excess_net_value?: string}>;
   orders: Row[]; trades: Row[]; position_history?: Array<{date: string; positions: Row[]; equity?: string; cash?: string; total_pnl?: string; market_value?: string}>; logs: Array<{time: string; message: string}>; data?: {note?: string}; benchmark?: {symbol: string} | null;
+  simulation_schedule?: {suggested_time: string; timezone: string} | null;
 }
 interface Job extends RunSummary {
   progress?: {stage?: string; completed?: number; total?: number; date?: string};
@@ -198,7 +199,7 @@ function resetResult() {
   $("status").className = "status"; $("result-period").textContent = "尚未选择回测区间"; $("result-environment").textContent = "—"; $("chart-summary").textContent = "每日收盘后的账户净值";
   $("demo-warning").hidden = true;
   document.querySelectorAll<HTMLElement>("[data-performance]").forEach(element=>{element.textContent="—"}); $("result-duration").textContent = "—";
-  $<HTMLButtonElement>("cancel-button").hidden = true; $<HTMLButtonElement>("export-button").disabled = true; emptyChart("运行策略后，在这里查看累计收益。", "chart"); emptyChart("暂无日收益数据", "daily-return-chart"); emptyChart("暂无成交", "trade-chart");
+  $<HTMLButtonElement>("cancel-button").hidden = true; $<HTMLButtonElement>("export-button").disabled = true; $<HTMLButtonElement>("create-simulation-button").disabled = true; emptyChart("运行策略后，在这里查看累计收益。", "chart"); emptyChart("暂无日收益数据", "daily-return-chart"); emptyChart("暂无成交", "trade-chart");
   ["weekly-return-bars","weekly-return-distribution","monthly-return-bars","monthly-return-distribution","daily-return-bars","daily-return-distribution","weekly-return-heatmap","monthly-return-heatmap"].forEach(id=>emptyChart("暂无收益数据",id));$("return-analysis-count").textContent="0 个交易日";
   emptyChart("编译后显示临时回放曲线", "workspace-chart"); $("workspace-return").textContent = "—"; $("workspace-chart-caption").textContent = "编译后显示"; $("workspace-run-status").textContent = "尚未编译"; $("workspace-log").textContent = "编译后显示临时回放日志，不生成正式报告。";
   $("detail-content").replaceChildren(node("p", "hint", "运行回测后查看明细。"));
@@ -435,7 +436,7 @@ function render() {
   $("result-period").textContent = `${job.start} — ${job.end}`; $("result-environment").textContent = `${job.frequency === "1m" ? "1 分钟" : "日线"}${job.source === "demo" ? " · 合成测试行情（非真实）" : ""}`; $("demo-warning").hidden = job.source !== "demo";
   const progress = job.progress || {}; $<HTMLProgressElement>("progress").value = job.status === "completed" ? 1 : Math.min(1, (progress.completed || 0) / (progress.total || 1));
   $("progress-text").textContent = job.status === "running" && progress.total ? `${progress.stage === "loading" ? "加载数据" : "回放交易日"} ${progress.completed}/${progress.total} ${progress.date || ""}` : "";
-  $<HTMLButtonElement>("cancel-button").hidden = job.status !== "running"; $<HTMLButtonElement>("export-button").disabled = !job.result;
+  $<HTMLButtonElement>("cancel-button").hidden = job.status !== "running"; $<HTMLButtonElement>("export-button").disabled = !job.result; $<HTMLButtonElement>("create-simulation-button").disabled = !job.result || job.status !== "completed";
   const result = job.result, previewRows = job.preview?.equity_curve || [], metrics = result?.metrics || (previewRows.length ? calculatePreviewMetrics(previewRows) : undefined), percent = (value?: string | number) => value === undefined || value === null ? "—" : `${fmt(Number(value) * 100)}%`;
   const displayMetrics=performanceMetrics(result?.equity_curve || previewRows, result?.trades);
   document.querySelectorAll<HTMLElement>("[data-performance]").forEach(element=>{
@@ -502,6 +503,22 @@ if (isStrategyPage) {
     if(!job)return;const button=$<HTMLButtonElement>("export-button");button.disabled=true;
     try{await exportResultWorkbook(job)}catch(reason){showError(errorMessage(reason))}finally{button.disabled=!job.result}
   };
+  const simulationDialog=$<HTMLDialogElement>("simulation-dialog"),syncSimulationFields=()=>{
+    const fresh=formValue("simulation-start-mode")==="fresh",automatic=formValue("simulation-run-mode")==="auto";
+    $("simulation-fresh-fields").hidden=!fresh;$("simulation-time-field").hidden=!automatic;
+    $<HTMLInputElement>("simulation-fresh-start").required=fresh;$<HTMLInputElement>("simulation-initial-cash").required=fresh;
+  };
+  $<HTMLButtonElement>("create-simulation-button").onclick=()=>{
+    if(!job?.result)return;showError("");
+    $<HTMLInputElement>("simulation-name").value=`${currentStrategy?.name||job.name} · 模拟盘`;
+    $<HTMLSelectElement>("simulation-start-mode").value="continue";$<HTMLSelectElement>("simulation-run-mode").value="manual";
+    $<HTMLInputElement>("simulation-scheduled-time").value=job.result.simulation_schedule?.suggested_time||"18:30";
+    const next=new Date(`${job.end}T00:00:00Z`);next.setUTCDate(next.getUTCDate()+1);$<HTMLInputElement>("simulation-fresh-start").value=next.toISOString().slice(0,10);
+    $<HTMLInputElement>("simulation-initial-cash").value=String(job.result.account.initial_cash||formValue("initial_cash"));syncSimulationFields();simulationDialog.showModal();
+  };
+  $<HTMLSelectElement>("simulation-start-mode").onchange=syncSimulationFields;$<HTMLSelectElement>("simulation-run-mode").onchange=syncSimulationFields;
+  $<HTMLButtonElement>("simulation-dialog-close").onclick=()=>simulationDialog.close();$<HTMLButtonElement>("simulation-dialog-cancel").onclick=()=>simulationDialog.close();
+  $<HTMLFormElement>("simulation-form").onsubmit=async event=>{event.preventDefault();if(!job)return;const fresh=formValue("simulation-start-mode")==="fresh",payload:Row={source_run_id:job.id,name:formValue("simulation-name").trim(),start_mode:formValue("simulation-start-mode"),run_mode:formValue("simulation-run-mode"),scheduled_time:formValue("simulation-scheduled-time")||"18:30"};if(fresh){payload.fresh_start=formValue("simulation-fresh-start");payload.initial_cash=formValue("simulation-initial-cash")};try{const created=await api<{id:string}>("/api/simulations",{method:"POST",body:JSON.stringify(payload)});simulationDialog.close();location.assign(`/simulations?id=${created.id}`)}catch(reason){showError(errorMessage(reason))}};
   $<HTMLButtonElement>("refresh-button").onclick = () => { loadHistory().catch(reason => showError(errorMessage(reason))); };
   $<HTMLTextAreaElement>("strategy").oninput = markDirty;
   document.addEventListener("quantstone-save", () => { saveStrategy().catch(reason => showError(errorMessage(reason))); }); document.addEventListener("quantstone-run", () => $<HTMLFormElement>("run-form").requestSubmit());

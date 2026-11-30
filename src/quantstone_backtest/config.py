@@ -9,6 +9,8 @@ class RunConfig(BaseModel):
     instrument_type: Literal["stock"] = "stock"
     market: Literal["A股"] = "A股"
     strategy_id: str | None = Field(default=None, min_length=32, max_length=32)
+    simulation_id: str | None = Field(default=None, min_length=32, max_length=32)
+    simulation_next_after: date | None = None
     name: str = Field(default="新回测", min_length=1, max_length=100)
     strategy: str = Field(min_length=1, max_length=200_000)
     source: Literal["demo", "sdk"] = "demo"
@@ -24,11 +26,11 @@ class RunConfig(BaseModel):
     sell_tax_rate: Decimal = Field(default=Decimal("0.0005"), ge=0, le=1)
     transfer_rate: Decimal = Field(default=Decimal("0.00001"), ge=0, le=1)
 
-    @field_validator("strategy_id")
+    @field_validator("strategy_id", "simulation_id")
     @classmethod
     def valid_strategy_id(cls, identifier):
         if identifier is not None and any(c not in "0123456789abcdef" for c in identifier):
-            raise ValueError("strategy_id 必须是 32 位小写十六进制标识")
+            raise ValueError("标识必须是 32 位小写十六进制")
         return identifier
 
     @field_validator("symbols")

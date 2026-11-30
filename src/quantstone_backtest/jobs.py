@@ -50,7 +50,7 @@ class JobManager:
         return path
 
     def submit(self, config, *, kind="run"):
-        if kind not in {"run", "preview"}:
+        if kind not in {"run", "preview", "simulation"}:
             raise ValueError("未知任务类型")
         with self.lock:
             if self.closed or len(self.active) >= self.max_workers:
@@ -63,6 +63,7 @@ class JobManager:
             job = {"id": identifier, "name": config.name, "status": "running", "created_at": now(),
                    "kind": kind,
                    "strategy_id": config.strategy_id,
+                   "simulation_id": config.simulation_id,
                    "instrument_type": config.instrument_type, "market": config.market,
                    "source": config.source, "frequency": config.frequency,
                    "start": str(config.start), "end": str(config.end)}

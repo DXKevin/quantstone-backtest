@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-40"><link rel="stylesheet" href="/research.css?v=20261130-40"><script defer src="/app.js?v=20261130-40"></script><script type="module" src="/editor.js?v=20261130-40"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-41"><link rel="stylesheet" href="/research.css?v=20261130-41"><script defer src="/app.js?v=20261130-41"></script><script type="module" src="/editor.js?v=20261130-41"></script>
 </head>
 <body class="strategy-page">
-<header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
+<header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a><nav><a href="/simulations">模拟交易</a></nav></header>
 <main><div id="notice" role="alert" hidden></div>
 <section id="workbench-view" class="view">
   <div class="strategy-context-bar">
@@ -60,7 +60,7 @@
           <button type="button" data-performance-target="returns">收益分析</button>
         </nav>
         <section id="result-overview" class="panel results-panel">
-          <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="export-button" class="secondary" disabled>导出 Excel</button></div></header>
+          <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="create-simulation-button" class="secondary" disabled>创建模拟盘</button><button id="export-button" class="secondary" disabled>导出 Excel</button></div></header>
           <div class="progress-track"><progress id="progress" max="1" value="0"></progress><span id="progress-text" class="hint"></span></div>
           <div id="demo-warning" class="demo-warning" role="note" hidden><strong>当前结果使用合成测试行情</strong><span>仅用于验证回测流程，不能用于评价策略收益或风险。</span></div>
           <div class="performance-strip">
@@ -108,4 +108,13 @@
   </section>
   <section id="history-pane" class="work-pane" hidden><section class="panel history-panel"><div class="panel-heading"><div><span class="section-label">该策略的回测历史</span><small>按创建时间倒序</small></div><button id="refresh-button" class="text-button">刷新</button></div><div id="history" class="table-container"></div></section></section>
 </section>
+<dialog id="simulation-dialog" class="simulation-create-dialog"><form id="simulation-form" method="dialog">
+  <div class="dialog-heading"><div><p class="eyebrow">PAPER TRADING</p><h2>创建模拟盘</h2></div><button type="button" id="simulation-dialog-close" class="icon-button" aria-label="关闭">×</button></div>
+  <p class="dialog-note">策略代码和回测配置固定为当前报告版本。模拟盘每次向后推进一个交易日。</p>
+  <label>模拟盘名称<input id="simulation-name" maxlength="100" required></label>
+  <div class="dialog-grid"><label>启动方式<select id="simulation-start-mode"><option value="continue">接续当前回测</option><option value="fresh">从新交易日空仓启动</option></select></label><label>运行模式<select id="simulation-run-mode"><option value="manual">手工运行</option><option value="auto">自动运行</option></select></label></div>
+  <div id="simulation-fresh-fields" class="dialog-grid" hidden><label>开始日期<input id="simulation-fresh-start" type="date"></label><label>初始资金<input id="simulation-initial-cash" type="number" min="1"></label></div>
+  <label id="simulation-time-field" hidden>自动运行时间<input id="simulation-scheduled-time" type="time" value="18:30"></label>
+  <div class="dialog-actions"><button type="button" id="simulation-dialog-cancel" class="secondary">取消</button><button type="submit" class="primary">创建模拟盘</button></div>
+</form></dialog>
 </main></body></html>
