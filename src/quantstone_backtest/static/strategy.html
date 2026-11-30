@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-30"><link rel="stylesheet" href="/research.css?v=20261130-30"><script defer src="/app.js?v=20261130-30"></script><script type="module" src="/editor.js?v=20261130-30"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-31"><link rel="stylesheet" href="/research.css?v=20261130-31"><script defer src="/app.js?v=20261130-31"></script><script type="module" src="/editor.js?v=20261130-31"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
@@ -37,7 +37,7 @@
           <div id="workspace-chart" class="workspace-chart"><div class="empty"><strong>暂无回测数据</strong></div></div>
         </section>
         <section class="workspace-log-panel">
-          <header><h2>输出日志</h2><span id="workspace-run-status">尚未运行</span></header>
+          <header><h2>输出日志</h2><div class="workspace-log-actions"><button type="button" class="active" data-workspace-log="normal">正常日志</button><button type="button" data-workspace-log="error">错误日志</button><span id="workspace-run-status">尚未运行</span></div></header>
           <pre id="workspace-log">运行回测后显示策略日志和引擎状态。</pre>
         </section>
       </aside>
@@ -89,6 +89,7 @@
             <article class="return-analysis-card"><h3 data-analysis-heading="周收益分布">策略周收益分布</h3><p>区间出现次数</p><div id="weekly-return-distribution" class="return-analysis-chart"></div></article>
             <article class="return-analysis-card"><h3>月收益</h3><p>每月复合收益率<span class="return-comparison-legend" hidden><i class="strategy-dot"></i>策略 <i class="benchmark-dot"></i>基准</span></p><div id="monthly-return-bars" class="return-analysis-chart"></div><div id="monthly-return-bars-range" class="return-chart-range" hidden></div></article>
             <article class="return-analysis-card"><h3 data-analysis-heading="月收益分布">策略月收益分布</h3><p>区间出现次数</p><div id="monthly-return-distribution" class="return-analysis-chart"></div></article>
+            <article class="return-analysis-card"><h3>日收益</h3><p>每日收益率<span class="return-comparison-legend" hidden><i class="strategy-dot"></i>策略 <i class="benchmark-dot"></i>基准</span></p><div id="daily-return-bars" class="return-analysis-chart"></div><div id="daily-return-bars-range" class="return-chart-range" hidden></div></article>
             <article class="return-analysis-card"><h3 data-analysis-heading="日收益分布">策略日收益分布</h3><p>区间出现次数</p><div id="daily-return-distribution" class="return-analysis-chart"></div></article>
             <article class="return-analysis-card heatmap-card"><h3 data-analysis-heading="周收益热力图">策略周收益热力图</h3><p>横轴为年份，纵轴为周次；格内标注该周首个交易日</p><div id="weekly-return-heatmap" class="return-heatmap"></div></article>
             <article class="return-analysis-card heatmap-card"><h3 data-analysis-heading="月收益热力图">策略月收益热力图</h3><p>横轴为年份，纵轴为月份</p><div id="monthly-return-heatmap" class="return-heatmap"></div></article>

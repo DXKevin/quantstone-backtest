@@ -63,6 +63,38 @@ def test_strategy_exception_is_reported(tmp_path):
         assert 'strategy exploded' in job['error']
 
 
+def test_job_detail_returns_stdout_and_stderr_separately(tmp_path):
+    identifier = 'a' * 32
+    directory = tmp_path / identifier
+    directory.mkdir()
+    (directory / 'job.json').write_text(json.dumps({
+        'id': identifier,
+        'name': '日志测试',
+        'status': 'failed',
+        'created_at': '2026-11-30T00:00:00+00:00',
+    }))
+    (directory / 'config.json').write_text('{}')
+    (directory / 'console.log').write_text('normal output')
+    (directory / 'error.log').write_text('error output')
+    manager = object.__new__(JobManager)
+    manager.root = tmp_path
+    job = manager.get(identifier)
+    assert job['console'] == 'normal output'
+    assert job['error_console'] == 'error output'
+
+
+def test_daily_config_allows_more_than_ten_years():
+    config = RunConfig(
+        strategy=EXAMPLE,
+        source='sdk',
+        frequency='1d',
+        start='2000-01-01',
+        end='2026-11-30',
+    )
+    assert config.start.isoformat() == '2000-01-01'
+    assert config.end.isoformat() == '2026-11-30'
+
+
 def test_validation_and_cross_site_requests(tmp_path):
     with TestClient(create_app(tmp_path, data_source='demo')) as c:
         assert c.post('/api/runs', json={'strategy': EXAMPLE}).status_code == 403

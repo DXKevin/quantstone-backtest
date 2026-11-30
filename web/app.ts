@@ -23,7 +23,7 @@ interface BacktestResult extends Row {
 }
 interface Job extends RunSummary {
   progress?: {stage?: string; completed?: number; total?: number; date?: string};
-  result?: BacktestResult; preview?: {equity_curve: BacktestResult["equity_curve"]}; console?: string; error?: string;
+  result?: BacktestResult; preview?: {equity_curve: BacktestResult["equity_curve"]}; console?: string; error_console?: string; error?: string;
 }
 interface ApiErrorDetail {loc: Array<string | number>; msg: string}
 interface ApiErrorResponse {detail?: string | ApiErrorDetail[]}
@@ -45,7 +45,7 @@ const formValue = (id: string) => $<HTMLInputElement | HTMLSelectElement>(id).va
 const states: Record<string, string> = {running: "运行中", completed: "已完成", failed: "失败", cancelled: "已取消", interrupted: "已中断"};
 const fields = ["frequency", "start", "end", "initial_cash"] as const;
 let strategies: Strategy[] = [], currentStrategy: Strategy | null = null, selected: string | null = null, job: Job | null = null;
-let timer: ReturnType<typeof setTimeout> | undefined, previewTimer: ReturnType<typeof setTimeout> | undefined, previewJob: Job | null = null, activeTab: DetailTab = "positions", tradeDateStart = "", tradeDateEnd = "", exampleCode = "", dirty = false;
+let timer: ReturnType<typeof setTimeout> | undefined, previewTimer: ReturnType<typeof setTimeout> | undefined, previewJob: Job | null = null, activeTab: DetailTab = "positions", logMode: "normal"|"error" = "normal", tradeDateStart = "", tradeDateEnd = "", exampleCode = "", dirty = false;
 const chartRanges = new Map<string, {low: number; high: number}>(), dailyReturnLimits = new Map<string, number>();
 const chartSeriesVisibility: Record<ChartSeriesKey, boolean> = {benchmark:true,strategy:true,excess:true};
 let chartWindow = {start: 0, end: 1}, chartWindowJob: string | null = null, chartRangePreviewKey = "";
@@ -189,7 +189,7 @@ function resetResult() {
   $("demo-warning").hidden = true;
   ["return-value", "annualized-return-value", "drawdown-value", "sharpe-value", "volatility-value", "positive-day-value", "equity-value", "trades-value", "latest-net-value"].forEach(id => { $(id).textContent = "—"; $(id).classList.remove("positive", "negative"); }); $("result-duration").textContent = "—";
   $<HTMLButtonElement>("cancel-button").hidden = true; $<HTMLButtonElement>("export-button").disabled = true; emptyChart("运行策略后，在这里查看累计收益。", "chart"); emptyChart("暂无日收益数据", "daily-return-chart"); emptyChart("暂无成交", "trade-chart");
-  ["weekly-return-bars","weekly-return-distribution","monthly-return-bars","monthly-return-distribution","daily-return-distribution","weekly-return-heatmap","monthly-return-heatmap"].forEach(id=>emptyChart("暂无收益数据",id));$("return-analysis-count").textContent="0 个交易日";
+  ["weekly-return-bars","weekly-return-distribution","monthly-return-bars","monthly-return-distribution","daily-return-bars","daily-return-distribution","weekly-return-heatmap","monthly-return-heatmap"].forEach(id=>emptyChart("暂无收益数据",id));$("return-analysis-count").textContent="0 个交易日";
   emptyChart("编译后显示临时回放曲线", "workspace-chart"); $("workspace-return").textContent = "—"; $("workspace-chart-caption").textContent = "编译后显示"; $("workspace-run-status").textContent = "尚未编译"; $("workspace-log").textContent = "编译后显示临时回放日志，不生成正式报告。";
   $("detail-content").replaceChildren(node("p", "hint", "运行回测后查看明细。"));
 }
@@ -349,6 +349,7 @@ function renderReturnAnalysis(result?:BacktestResult){
     periodReturnHeatmap(`${prefix}-return-heatmap`,points,period);
   }
   returnDistribution("daily-return-distribution",selected,`${label}日收益分布图`);
+  returnBarChart("daily-return-bars",series.strategy,"日收益柱状图",series.benchmark);
   document.querySelectorAll<HTMLElement>("[data-analysis-heading]").forEach(heading=>heading.textContent=`${label}${heading.dataset.analysisHeading}`);
 }
 function calculatePreviewMetrics(rows: BacktestResult["equity_curve"]): BacktestResult["metrics"] {
@@ -380,7 +381,16 @@ function positionHistoryTable(target: HTMLElement, history: NonNullable<Backtest
 function detail() {
   const target = $("detail-content"), result = job?.result;
   const toolbar=$("detail-date-toolbar"),startInput=$<HTMLInputElement>("detail-date-start"),endInput=$<HTMLInputElement>("detail-date-end");
-  if (activeTab === "logs") { toolbar.hidden=true;const count=(result?.logs.length||0)+(job?.console?1:0)+(job?.error?1:0);$("result-detail-count").textContent=`${count} 条记录`;const pre=node("pre","result-log");pre.textContent=[...(result?.logs||[]).map(entry=>`${marketTimestamp(entry.time)}  ${entry.message}`),job?.console||"",job?.error||""].filter(Boolean).join("\n")||"暂无日志";target.replaceChildren(pre);return; }
+  if (activeTab === "logs") {
+    toolbar.hidden=true;
+    const normal=[...(result?.logs||[]).map(entry=>`${marketTimestamp(entry.time)}  ${entry.message}`),job?.console||""].filter(Boolean);
+    const errors=[job?.error_console||"",job?.error||""].filter(Boolean);
+    $("result-detail-count").textContent=`${logMode==="normal"?normal.length:errors.length} 条记录`;
+    const tabs=node("div","log-tabs"),normalButton=node("button",logMode==="normal"?"active":"","正常日志"),errorButton=node("button",logMode==="error"?"active":"","错误日志");
+    normalButton.setAttribute("type","button");errorButton.setAttribute("type","button");normalButton.onclick=()=>{logMode="normal";detail()};errorButton.onclick=()=>{logMode="error";detail()};tabs.append(normalButton,errorButton);
+    const pre=node("pre",`result-log ${logMode==="error"?"error-log":""}`);pre.textContent=(logMode==="normal"?normal:errors).join("\n")||`暂无${logMode==="normal"?"正常":"错误"}日志`;
+    target.replaceChildren(tabs,pre);return;
+  }
   const history=result?.position_history?.length?result.position_history:(result?[{date:job?.end||"",positions:result.account.positions,equity:result.account.equity,cash:result.account.cash,total_pnl:result.account.total_pnl,market_value:result.account.market_value}]:[]);
   if(activeTab==="positions"){toolbar.hidden=true;$("result-detail-count").textContent=`${history.length} 个交易日`;positionHistoryTable(target,history);return;}
   toolbar.hidden=false;startInput.min=job?.start||"";startInput.max=job?.end||"";endInput.min=job?.start||"";endInput.max=job?.end||"";startInput.value=tradeDateStart;endInput.value=tradeDateEnd;
@@ -391,7 +401,9 @@ function renderWorkspace() {
   const run=previewJob||job;if(!run)return;const rows=run.result?.equity_curve||run.preview?.equity_curve||[],latest=rows.at(-1),progress=run.progress||{};
   workspaceChart(rows,run);$("workspace-run-status").textContent=previewJob?(run.status==="completed"?"预览完成":states[run.status]||run.status):(run.status==="completed"?"报告已生成":states[run.status]||run.status);$("workspace-chart-caption").textContent=`${run.start} — ${run.end}${run.result?.benchmark?.symbol?` · ${run.result.benchmark.symbol}`:""}`;
   const totalReturn=latest?Number(latest.net_value)-1:null;$("workspace-return").textContent=totalReturn===null?"—":`${totalReturn>=0?"+":""}${fmt(totalReturn*100,2)}%`;$("workspace-return").className=totalReturn===null?"":totalReturn>=0?"positive":"negative";
-  const lines=[...(run.result?.logs||[]).map(entry=>`${marketTimestamp(entry.time)}  ${entry.message}`)];if(run.status==="running")lines.push(`[引擎] ${progress.stage==="loading"?"加载数据":"回放交易日"} ${progress.completed||0}/${progress.total||"—"} ${progress.date||""}`);if(run.console?.trim())lines.push(run.console.trim());if(run.error?.trim())lines.push(run.error.trim());$("workspace-log").textContent=lines.filter(Boolean).join("\n")||"暂无日志输出。";
+  const normal=[...(run.result?.logs||[]).map(entry=>`${marketTimestamp(entry.time)}  ${entry.message}`)];if(run.status==="running")normal.push(`[引擎] ${progress.stage==="loading"?"加载数据":"回放交易日"} ${progress.completed||0}/${progress.total||"—"} ${progress.date||""}`);if(run.console?.trim())normal.push(run.console.trim());
+  const errors=[run.error_console||"",run.error||""].filter(Boolean);$("workspace-log").textContent=(logMode==="normal"?normal:errors).filter(Boolean).join("\n")||`暂无${logMode==="normal"?"正常":"错误"}日志。`;
+  $("workspace-log").classList.toggle("error",logMode==="error");document.querySelectorAll<HTMLButtonElement>("[data-workspace-log]").forEach(button=>button.classList.toggle("active",button.dataset.workspaceLog===logMode));
 }
 function render() {
   if (!job) return; $("status").textContent = states[job.status] || job.status; $("status").className = `status ${job.status}`; $("result-name").textContent = job.name.replace(/\s*·\s*\d{4}-\d{2}-\d{2}\s*至\s*\d{4}-\d{2}-\d{2}\s*$/,"");
@@ -503,6 +515,7 @@ function showResultPage(target: string) {
   scrollTo({top:0,behavior:"auto"});
 }
 document.querySelectorAll<HTMLButtonElement>("[data-result-target]").forEach(button => button.onclick = () => showResultPage(button.dataset.resultTarget || "overview"));
+document.querySelectorAll<HTMLButtonElement>("[data-workspace-log]").forEach(button=>button.onclick=()=>{logMode=button.dataset.workspaceLog as "normal"|"error";renderWorkspace()});
 document.querySelectorAll<HTMLButtonElement>("[data-performance-target]").forEach(button=>button.onclick=()=>showResultPage(button.dataset.performanceTarget||"overview"));
 document.querySelectorAll<HTMLButtonElement>("[data-chart-series]").forEach(button=>button.onclick=()=>{const key=button.dataset.chartSeries as ChartSeriesKey;chartSeriesVisibility[key]=!chartSeriesVisibility[key];button.setAttribute("aria-pressed",String(chartSeriesVisibility[key]));if(job)render()});
 if(isStrategyPage){

@@ -75,8 +75,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
-    with (args.directory / "console.log").open("w", encoding="utf-8") as log:
-        with contextlib.redirect_stdout(BoundedOutput(log)), contextlib.redirect_stderr(BoundedOutput(log)):
+    with (args.directory / "console.log").open("w", encoding="utf-8") as log, \
+            (args.directory / "error.log").open("w", encoding="utf-8") as error_log:
+        with contextlib.redirect_stdout(BoundedOutput(log)), contextlib.redirect_stderr(BoundedOutput(error_log)):
             try:
                 run(args.directory)
             except BaseException:

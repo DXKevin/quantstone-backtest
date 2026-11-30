@@ -139,6 +139,8 @@ class JobManager:
                 job["preview"] = preview
             console = path / "console.log"
             job["console"] = console.read_text(encoding="utf-8", errors="replace")[-16000:] if console.exists() else ""
+            error_console = path / "error.log"
+            job["error_console"] = error_console.read_text(encoding="utf-8", errors="replace")[-16000:] if error_console.exists() else ""
         return job
 
     def list(self):

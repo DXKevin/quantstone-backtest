@@ -45,8 +45,6 @@ class RunConfig(BaseModel):
     def valid_range(self):
         if self.end < self.start:
             raise ValueError("结束日期不能早于开始日期")
-        if (self.end - self.start).days > 3660:
-            raise ValueError("单次区间最多十年")
         if self.frequency == "1m" and (self.end - self.start).days * len(self.symbols) > 2500:
             raise ValueError("分钟回测请缩小股票池或时间区间（天数×股票数≤2500）")
         return self
