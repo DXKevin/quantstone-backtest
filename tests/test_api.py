@@ -93,6 +93,11 @@ def test_daily_config_allows_more_than_ten_years():
     )
     assert config.start.isoformat() == '2000-01-01'
     assert config.end.isoformat() == '2026-11-30'
+    minute = config.model_copy(update={
+        'frequency': '1m',
+        'symbols': [f'600{index:03d}.SH' for index in range(21)],
+    })
+    assert len(RunConfig.model_validate(minute.model_dump()).symbols) == 21
 
 
 def test_validation_and_cross_site_requests(tmp_path):

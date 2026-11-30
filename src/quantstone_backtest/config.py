@@ -17,7 +17,7 @@ class RunConfig(BaseModel):
     start: date = date(2026, 11, 2)
     end: date = date(2026, 11, 13)
     # Compatibility only: new strategies request symbols through context queries/orders.
-    symbols: list[str] = Field(default_factory=list, max_length=20)
+    symbols: list[str] = Field(default_factory=list)
     initial_cash: Decimal = Field(default=Decimal("1000000"), gt=0, le=Decimal("1000000000000"))
     commission_rate: Decimal = Field(default=Decimal("0.0003"), ge=0, le=1)
     minimum_commission: Decimal = Field(default=Decimal("5"), ge=0, le=100000)
@@ -45,6 +45,4 @@ class RunConfig(BaseModel):
     def valid_range(self):
         if self.end < self.start:
             raise ValueError("结束日期不能早于开始日期")
-        if self.frequency == "1m" and (self.end - self.start).days * len(self.symbols) > 2500:
-            raise ValueError("分钟回测请缩小股票池或时间区间（天数×股票数≤2500）")
         return self

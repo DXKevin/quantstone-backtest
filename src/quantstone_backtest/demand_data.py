@@ -9,7 +9,6 @@ class DemandData:
     def __init__(self, config, client=None):
         self.config, self.client = config, client
         self.cache = {}
-        self.minute_count = 0
         self.bundle = self._read([])
 
     def _read(self, symbols):
@@ -22,16 +21,8 @@ class DemandData:
     def load(self, symbol):
         if symbol in self.cache:
             return self.cache[symbol]
-        if len(self.cache) >= 20:
-            raise ValueError("首版每次回测最多自动加载 20 只不同股票")
         c = self.config
-        if c.frequency == "1m" and (c.end - c.start).days * (len(self.cache) + 1) > 2500:
-            raise ValueError("分钟数据加载超过天数×股票数 2500 的限制")
         bundle = self._read([symbol])
-        count = sum(b.frequency == "1m" for b in bundle.bars)
-        if self.minute_count + count > 500_000:
-            raise ValueError("单任务最多加载 500000 根分钟线")
-        self.minute_count += count
         self.cache[symbol] = bundle.bars
         skipped = self.bundle.metadata.get("skipped_0930_rows", 0) + bundle.metadata.get("skipped_0930_rows", 0)
         self.bundle.metadata.update(bundle.metadata)

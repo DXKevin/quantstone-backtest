@@ -110,7 +110,7 @@ def sdk_data(client, start, end, symbols, frequency, progress=None, minute_label
     sessions = sorted({as_date(r["cal_date"]) for r in calendar if r["is_open"] == 1 and start <= as_date(r["cal_date"]) <= end})
     if not sessions:
         raise ValueError("数据服务未返回区间内交易日历")
-    bars, row_count, skipped_opening_rows = [], 0, 0
+    bars, skipped_opening_rows = [], 0
     for si, symbol in enumerate(symbols):
         daily = client.read(DAILY, start=warmup, end=end, ts_code=symbol).to_pylist()
         if not any(start <= as_date(r["trade_date"]) <= end for r in daily):
@@ -136,9 +136,6 @@ def sdk_data(client, start, end, symbols, frequency, progress=None, minute_label
             while cursor <= end:
                 chunk_end = min(cursor + timedelta(days=6), end)
                 rows = client.read(MINUTE, start=cursor, end=chunk_end, ts_code=symbol).to_pylist()
-                row_count += len(rows)
-                if row_count > 500_000:
-                    raise ValueError("首版单任务最多加载 500000 根分钟线，请缩小区间或股票池")
                 daily_dates = {as_date(r["trade_date"]) for r in daily}
                 for row in rows:
                     if minute_label == "end" and int(row["bar_time"]) == 93000:
