@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-38"><link rel="stylesheet" href="/research.css?v=20261130-38"><script defer src="/app.js?v=20261130-38"></script><script type="module" src="/editor.js?v=20261130-38"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-39"><link rel="stylesheet" href="/research.css?v=20261130-39"><script defer src="/app.js?v=20261130-39"></script><script type="module" src="/editor.js?v=20261130-39"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
@@ -74,7 +74,7 @@
             <article><span>成交笔数</span><strong id="trades-value">—</strong></article>
           </div>
           <section id="performance-chart" class="wide-chart-section">
-            <div class="result-section-heading"><div><h3>累计收益</h3><p id="chart-summary">每日收盘后的账户收益</p></div><div class="chart-legend" aria-label="收益曲线显示控制"><button type="button" class="benchmark-line" data-chart-series="benchmark" aria-pressed="true">基准收益</button><button type="button" class="strategy-line" data-chart-series="strategy" aria-pressed="true">策略收益</button><button type="button" class="excess-line" data-chart-series="excess" aria-pressed="true">超额收益</button></div></div>
+            <div class="result-section-heading"><div><h3>累计收益</h3><p id="chart-summary">每日收盘后的账户收益</p></div><div class="chart-heading-actions"><div class="chart-legend" aria-label="收益曲线显示控制"><button type="button" class="benchmark-line" data-chart-series="benchmark" aria-pressed="true">基准收益</button><button type="button" class="strategy-line" data-chart-series="strategy" aria-pressed="true">策略收益</button><button type="button" class="excess-line" data-chart-series="excess" aria-pressed="true">超额收益</button></div><div class="chart-axis-toggle" aria-label="收益图纵轴类型"><button type="button" data-chart-axis="linear" aria-pressed="true">普通轴</button><button type="button" data-chart-axis="log" aria-pressed="false">对数轴</button></div></div></div>
             <div id="chart" class="chart performance-chart"><div class="empty"><strong>从一次回测开始</strong><p>运行策略后，在这里查看累计收益。</p></div></div>
           </section>
           <section id="daily-return-section" class="wide-chart-section compact-chart-section"><div class="result-section-heading"><div><h3>每日收益</h3><p>红色为上涨，绿色为下跌</p></div></div><div id="daily-return-chart" class="chart secondary-chart"><div class="empty"><strong>暂无每日收益</strong></div></div></section>

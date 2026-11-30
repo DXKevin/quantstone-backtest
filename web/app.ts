@@ -3,6 +3,7 @@ type StrategyScope = "all" | "running" | "archived";
 type DetailTab = "positions" | "trades" | "logs";
 type WorkTab = "code" | "results" | "history";
 type ChartSeriesKey = "benchmark" | "strategy" | "excess";
+type ChartScaleMode = "linear" | "log";
 type ReturnPoint = {date: string; value: number};
 type Row = Record<string, any>;
 
@@ -48,10 +49,12 @@ let strategies: Strategy[] = [], currentStrategy: Strategy | null = null, select
 let timer: ReturnType<typeof setTimeout> | undefined, previewTimer: ReturnType<typeof setTimeout> | undefined, previewJob: Job | null = null, activeTab: DetailTab = "positions", logMode: "normal"|"error" = "normal", tradeDateStart = "", tradeDateEnd = "", exampleCode = "", dirty = false;
 const chartRanges = new Map<string, {low: number; high: number}>(), dailyReturnLimits = new Map<string, number>();
 const chartSeriesVisibility: Record<ChartSeriesKey, boolean> = {benchmark:true,strategy:true,excess:true};
+let chartScaleMode:ChartScaleMode="linear";
 let chartWindow = {start: 0, end: 1}, chartWindowJob: string | null = null, chartRangePreviewKey = "";
 const periodChartWindows = new Map<string,{start:number;end:number}>();
 let scope: StrategyScope = "all", collapsedFolders = new Set<string>();
 try { collapsedFolders = new Set<string>(JSON.parse(localStorage.getItem("quantstone.strategyFolders.collapsed") || "[]")); } catch {}
+try { if(localStorage.getItem("quantstone.chartScale")==="log")chartScaleMode="log" } catch {}
 const isStrategyPage = document.body.classList.contains("strategy-page");
 const getStrategyCode = () => window.quantstoneEditor?.getValue() ?? $<HTMLTextAreaElement>("strategy").value;
 const setStrategyCode = (value: string) => window.quantstoneEditor ? window.quantstoneEditor.setValue(value) : $<HTMLTextAreaElement>("strategy").value = value;
@@ -240,11 +243,11 @@ function showChartTooltip(tooltip: HTMLElement, px: number, py: number, width: n
 }
 function chart(rows: BacktestResult["equity_curve"], metrics?: BacktestResult["metrics"], trades: Row[] = []) {
   const visibleRows=rows.filter(row=>resultDateVisible(row.date)),{svg, make, width, height} = svgChart("chart", "策略累计收益曲线", 330), left = 58, right = width - 15, top = 20, bottom = height - 38, scale = resultDateScale(left, right);
-  const values = visibleRows.map(row => Number(row.net_value) - 1), benchmarks=visibleRows.map(row=>row.benchmark_net_value===undefined?null:Number(row.benchmark_net_value)-1),excess=visibleRows.map(row=>row.excess_net_value===undefined?null:Number(row.excess_net_value)-1),all=[...(chartSeriesVisibility.strategy?values:[]),...(chartSeriesVisibility.benchmark?benchmarks.filter((value):value is number=>value!==null):[]),...(chartSeriesVisibility.excess?excess.filter((value):value is number=>value!==null):[])],key = job?.id || "empty", range = chartRanges.get(key) || {low: -.05, high: .05};
-  if (all.length) { const observedLow = Math.min(0, ...all), observedHigh = Math.max(0, ...all), padding = Math.max((observedHigh - observedLow) * .12, .002); range.low = Math.min(range.low, observedLow - padding); range.high = Math.max(range.high, observedHigh + padding); chartRanges.set(key, range); }
-  const y = (value: number) => bottom - (value - range.low) / (range.high - range.low) * (bottom - top);
+  const values = visibleRows.map(row => Number(row.net_value) - 1), benchmarks=visibleRows.map(row=>row.benchmark_net_value===undefined?null:Number(row.benchmark_net_value)-1),excess=visibleRows.map(row=>row.excess_net_value===undefined?null:Number(row.excess_net_value)-1),all=[...(chartSeriesVisibility.strategy?values:[]),...(chartSeriesVisibility.benchmark?benchmarks.filter((value):value is number=>value!==null):[]),...(chartSeriesVisibility.excess?excess.filter((value):value is number=>value!==null):[])],transform=(value:number)=>chartScaleMode==="log"?Math.log(Math.max(1e-6,1+value)):value,inverse=(value:number)=>chartScaleMode==="log"?Math.exp(value)-1:value,key = `${job?.id || "empty"}:${chartScaleMode}`, range = chartRanges.get(key) || {low: transform(-.05), high: transform(.05)};
+  if (all.length) { const observedLow = Math.min(0, ...all.map(transform)), observedHigh = Math.max(0, ...all.map(transform)), padding = Math.max((observedHigh - observedLow) * .12, .002); range.low = Math.min(range.low, observedLow - padding); range.high = Math.max(range.high, observedHigh + padding); chartRanges.set(key, range); }
+  const y = (value: number) => bottom - (transform(value) - range.low) / (range.high - range.low) * (bottom - top);
   if (metrics?.max_drawdown_start && metrics.max_drawdown_end && resultDateVisible(metrics.max_drawdown_start) && resultDateVisible(metrics.max_drawdown_end)) { const startX=scale.x(metrics.max_drawdown_start),endX=scale.x(metrics.max_drawdown_end);make("rect",{x:startX,y:top,width:Math.max(2,endX-startX),height:bottom-top,fill:"#edf3fb"});make("text",{x:(startX+endX)/2,y:34,"text-anchor":"middle","font-size":12,"font-weight":550,fill:"#718096"},"最大回撤区间"); }
-  for (let index = 0; index < 5; index++) { const value = range.low + (range.high-range.low)*index/4; make("line", {x1:left,y1:y(value),x2:right,y2:y(value),stroke:"#e6ebf1"}); make("text", {x:left-9,y:y(value)+4,"text-anchor":"end","font-size":12,"font-weight":500,fill:"#718096"}, `${fmt(value*100,1)}%`); }
+  for (let index = 0; index < 5; index++) { const axisValue = range.low + (range.high-range.low)*index/4,value=inverse(axisValue),py=bottom-(axisValue-range.low)/(range.high-range.low)*(bottom-top); make("line", {x1:left,y1:py,x2:right,y2:py,stroke:"#e6ebf1"}); make("text", {x:left-9,y:py+4,"text-anchor":"end","font-size":12,"font-weight":500,fill:"#718096"}, `${fmt(value*100,1)}%`); }
   make("line", {x1:left,y1:y(0),x2:right,y2:y(0),stroke:"#aab4c2","stroke-dasharray":"4 4"});
   const tickCount=Math.min(6,visibleCalendarDays());for(let index=0;index<tickCount;index++){const ratio=tickCount===1?0:index/(tickCount-1),stamp=scale.start+scale.span*ratio,date=new Date(stamp).toISOString().slice(0,10),px=left+(right-left)*ratio;make("text",{x:px,y:height-10,"text-anchor":index===0?"start":index===tickCount-1?"end":"middle","font-size":12,"font-weight":500,fill:"#718096"},date);}
   if (!visibleRows.length) return;
@@ -464,6 +467,10 @@ async function loadHistory() {
 }
 
 if (isStrategyPage) {
+  document.querySelectorAll<HTMLButtonElement>("[data-chart-axis]").forEach(button=>{
+    const mode=button.dataset.chartAxis as ChartScaleMode;button.classList.toggle("active",mode===chartScaleMode);button.setAttribute("aria-pressed",String(mode===chartScaleMode));
+    button.onclick=()=>{chartScaleMode=mode;try{localStorage.setItem("quantstone.chartScale",mode)}catch{}document.querySelectorAll<HTMLButtonElement>("[data-chart-axis]").forEach(item=>{const selected=item.dataset.chartAxis===mode;item.classList.toggle("active",selected);item.setAttribute("aria-pressed",String(selected))});if(job)render()};
+  });
   const rangeTrack=$("chart-range-track"),rangeSelection=$("chart-range-selection"),rangeStart=$<HTMLButtonElement>("chart-range-start"),rangeEnd=$<HTMLButtonElement>("chart-range-end"),minimumRange=.01;
   let rangeDrag:null|{mode:"start"|"end"|"move";pointerId:number;originX:number;start:number;end:number}=null;
   const setChartWindow=(start:number,end:number)=>{chartWindow={start:Math.max(0,Math.min(start,end-minimumRange)),end:Math.min(1,Math.max(end,start+minimumRange))};syncChartRangeControl()};
