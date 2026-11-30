@@ -60,7 +60,9 @@ def test_continue_simulation_advances_one_trading_day_without_new_report(tmp_pat
             source_run_id="b" * 32, name="接续模拟盘", start_mode="continue",
         ))
         assert simulation["last_completed_date"] == "2026-11-04"
-        running = manager.advance(simulation["id"])
+        assert simulation["catchup_active"]
+        manager.tick()
+        running = manager.get(simulation["id"])
         assert running["status"] == "running"
         completed = wait_simulation(manager, simulation["id"])
         assert completed["status"] == "idle"
@@ -76,7 +78,7 @@ def test_continue_simulation_advances_one_trading_day_without_new_report(tmp_pat
         jobs.close()
 
 
-def test_fresh_simulation_starts_empty_period_on_selected_date(tmp_path):
+def test_fresh_simulation_starts_empty_on_latest_date(tmp_path):
     jobs = JobManager(tmp_path / "runs")
     manager = SimulationManager(
         tmp_path / "simulations", jobs, data_source="demo", scheduler=False,
@@ -89,9 +91,11 @@ def test_fresh_simulation_starts_empty_period_on_selected_date(tmp_path):
             scheduled_time="18:45",
         ))
         assert simulation["result"] is None
-        completed = wait_simulation(manager, manager.advance(simulation["id"])["id"])
-        assert completed["last_completed_date"] == "2026-11-06"
-        assert completed["result"]["equity_curve"][0]["date"] == "2026-11-06"
+        assert simulation["start_date"] == "2026-11-30"
+        manager.tick()
+        completed = wait_simulation(manager, simulation["id"])
+        assert completed["last_completed_date"] == "2026-11-30"
+        assert completed["result"]["equity_curve"][0]["date"] == "2026-11-30"
         assert completed["initial_cash"] == "500000"
     finally:
         manager.close()

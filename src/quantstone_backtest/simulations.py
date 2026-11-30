@@ -60,8 +60,8 @@ class SimulationCreate(BaseModel):
 
     @model_validator(mode="after")
     def fresh_fields(self):
-        if self.start_mode == "fresh" and (self.fresh_start is None or self.initial_cash is None):
-            raise ValueError("空仓启动需要开始日期和初始资金")
+        if self.start_mode == "fresh" and self.initial_cash is None:
+            raise ValueError("空仓启动需要初始资金")
         return self
 
 
@@ -105,9 +105,7 @@ class SimulationManager:
             raise ValueError("只能基于已完成的正式回测创建模拟盘")
         source_config = RunConfig.model_validate(source_run.get("config") or {})
         identifier, now = uuid4().hex, timestamp()
-        fresh_start = value.fresh_start
-        if fresh_start and fresh_start > self.clock().date():
-            raise ValueError("空仓启动日期不能晚于今天")
+        fresh_start = self.latest_session() if value.start_mode == "fresh" else None
         initial_cash = value.initial_cash if value.start_mode == "fresh" else source_config.initial_cash
         start_date = fresh_start if value.start_mode == "fresh" else source_config.start
         config = source_config.model_copy(update={
@@ -136,7 +134,27 @@ class SimulationManager:
             write_json(directory / "result.json", source_run["result"])
         write_json(directory / "executions.json", [])
         self._write(record)
-        return self.get(identifier)
+        try:
+            return self.catch_up(identifier)
+        except RuntimeError:
+            return self.get(identifier)
+
+    def latest_session(self) -> date:
+        now = self.clock()
+        cutoff = now.date() if now.time() >= time(15) else now.date() - timedelta(days=1)
+        if self.data_source == "demo":
+            while cutoff.weekday() >= 5:
+                cutoff -= timedelta(days=1)
+            return cutoff
+        import os
+        from quantstone_sdk import QuantStoneClient
+        from .data import CALENDAR, as_date
+        client = QuantStoneClient(os.environ.get("QUANTSTONE_API_URL", "http://127.0.0.1:8000/api/v1"), timeout=120)
+        calendar = client.read(CALENDAR, exchange="SSE").to_pylist()
+        days = [as_date(row["cal_date"]) for row in calendar if row["is_open"] == 1 and as_date(row["cal_date"]) <= cutoff]
+        if not days or max(as_date(row["cal_date"]) for row in calendar) < cutoff:
+            raise ValueError("交易日历尚未覆盖当前日期")
+        return max(days)
 
     def _reconcile(self, record: dict) -> dict:
         if record.get("status") != "running" or not record.get("last_job_id"):
@@ -245,7 +263,9 @@ class SimulationManager:
     def catch_up(self, identifier: str) -> dict:
         with self.lock:
             record = self._reconcile(self._read(identifier))
-            if record["status"] == "running" or record.get("catchup_active"):
+            if record.get("catchup_active"):
+                return self.get(identifier)
+            if record["status"] == "running":
                 raise RuntimeError("模拟盘正在运行")
             now = self.clock()
             target = now.date() if now.time() >= time(15) else now.date() - timedelta(days=1)
@@ -295,7 +315,7 @@ class SimulationManager:
                 if attempted and now - datetime.fromisoformat(attempted) < timedelta(minutes=15):
                     continue
                 try:
-                    self.advance(record["id"], automatic=True)
+                    self.catch_up(record["id"])
                 except RuntimeError:
                     pass
                 record = self._read(record["id"])

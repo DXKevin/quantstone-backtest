@@ -323,7 +323,7 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
     @app.post("/api/simulations/{identifier}/advance", status_code=202)
     def advance_simulation(identifier: str, request: Request):
         try:
-            return request.app.state.simulations.advance(identifier)
+            return request.app.state.simulations.catch_up(identifier)
         except KeyError as exc:
             raise HTTPException(404, "模拟盘不存在") from exc
         except RuntimeError as exc:

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-44"><link rel="stylesheet" href="/research.css?v=20261130-44"><script defer src="/app.js?v=20261130-44"></script><script type="module" src="/editor.js?v=20261130-44"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-45"><link rel="stylesheet" href="/research.css?v=20261130-45"><script defer src="/app.js?v=20261130-45"></script><script type="module" src="/editor.js?v=20261130-45"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a><nav><a href="/simulations">模拟交易</a></nav></header>
@@ -112,8 +112,8 @@
   <div class="dialog-heading"><div><p class="eyebrow">PAPER TRADING</p><h2>创建模拟盘</h2></div><button type="button" id="simulation-dialog-close" class="icon-button" aria-label="关闭">×</button></div>
   <p class="dialog-note">策略代码和回测配置固定为当前报告版本。模拟盘每次向后推进一个交易日。</p>
   <label>模拟盘名称<input id="simulation-name" maxlength="100" required></label>
-  <div class="dialog-grid"><label>启动方式<select id="simulation-start-mode"><option value="continue">接续当前回测</option><option value="fresh">从新交易日空仓启动</option></select></label><label>运行模式<select id="simulation-run-mode"><option value="manual">手工运行</option><option value="auto">自动运行</option></select></label></div>
-  <div id="simulation-fresh-fields" class="dialog-grid" hidden><label>开始日期<input id="simulation-fresh-start" type="date"></label><label>初始资金<input id="simulation-initial-cash" type="number" min="1"></label></div>
+  <div class="dialog-grid"><label>启动方式<select id="simulation-start-mode"><option value="continue">接续当前回测</option><option value="fresh">从最新交易日空仓启动</option></select></label><label>运行模式<select id="simulation-run-mode"><option value="manual">手工运行</option><option value="auto">自动运行</option></select></label></div>
+  <div id="simulation-fresh-fields" class="dialog-grid" hidden><label>初始资金<input id="simulation-initial-cash" type="number" min="1"></label></div>
   <label id="simulation-time-field" hidden>自动运行时间<input id="simulation-scheduled-time" type="time" value="18:30"></label>
   <div class="dialog-actions"><button type="button" id="simulation-dialog-cancel" class="secondary">取消</button><button type="submit" class="primary">创建模拟盘</button></div>
 </form></dialog>
