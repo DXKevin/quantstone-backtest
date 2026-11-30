@@ -8,21 +8,25 @@ from numbers import Number
 
 import xlsxwriter
 
+from .performance import performance_metrics
 
-METRIC_LABELS = {
-    "total_return": "累计收益",
-    "annualized_return": "年化收益",
-    "max_drawdown": "最大回撤",
-    "annualized_volatility": "年化波动率",
-    "sharpe": "Sharpe",
-    "positive_day_rate": "上涨日占比",
-    "benchmark_return": "基准收益",
-    "excess_return": "超额收益",
-    "trade_count": "成交笔数",
-    "trading_days": "交易日数",
-    "max_drawdown_start": "最大回撤开始",
-    "max_drawdown_end": "最大回撤结束",
-}
+PERFORMANCE_COLUMNS = [
+    ("total_return", "策略收益", "percent"),
+    ("benchmark_return", "基准收益", "percent"),
+    ("annualized_return", "策略年化收益率", "percent"),
+    ("benchmark_annualized_return", "基准年化收益", "percent"),
+    ("alpha", "Alpha", "number"),
+    ("beta", "Beta", "number"),
+    ("sharpe", "Sharpe", "number"),
+    ("sortino", "Sortino", "number"),
+    ("information_ratio", "Information Ratio", "number"),
+    ("annualized_volatility", "Volatility", "percent"),
+    ("max_drawdown", "最大回撤", "percent"),
+    ("tracking_error", "Tracking Error", "percent"),
+    ("downside_risk", "Downside Risk", "percent"),
+    ("positive_day_rate", "胜率", "percent"),
+    ("trade_win_rate", "次胜率", "percent"),
+]
 
 
 def _number(value):
@@ -58,6 +62,8 @@ class WorkbookWriter:
         self.date = self.book.add_format({"num_format": "yyyy-mm-dd"})
         self.money = self.book.add_format({"num_format": "#,##0.00;[Red]-#,##0.00"})
         self.number = self.book.add_format({"num_format": "0.0000"})
+        self.ratio = self.book.add_format({"num_format": "0.00"})
+        self.percent = self.book.add_format({"num_format": "0.00%;[Red]-0.00%"})
 
     def table(self, name, headers, rows, widths=None):
         sheet = self.book.add_worksheet(name)
@@ -73,6 +79,22 @@ class WorkbookWriter:
             sheet.autofilter(0, 0, len(rows), len(headers) - 1)
         for column, width in enumerate(widths or [16] * len(headers)):
             sheet.set_column(column, column, width)
+        return sheet
+
+    def performance_table(self, metrics):
+        sheet = self.book.add_worksheet("绩效指标")
+        sheet.hide_gridlines(2)
+        sheet.freeze_panes(1, 0)
+        sheet.set_row(0, 28)
+        sheet.set_row(1, 24)
+        for column, (key, label, kind) in enumerate(PERFORMANCE_COLUMNS):
+            sheet.write(0, column, label, self.header)
+            value = metrics.get(key)
+            if value is None or not isinstance(value, Number) or not isfinite(float(value)):
+                sheet.write(1, column, "—")
+            else:
+                sheet.write_number(1, column, float(value), self.percent if kind == "percent" else self.ratio)
+            sheet.set_column(column, column, max(13, len(label) + 4))
         return sheet
 
 
@@ -94,8 +116,8 @@ def export_workbook(run: dict) -> bytes:
     ]
     writer.table("回测信息", ["项目", "值"], info, [18, 42])
 
-    metrics = [[METRIC_LABELS.get(key, key), _number(value)] for key, value in (result.get("metrics") or {}).items()]
-    writer.table("绩效指标", ["指标", "值"], metrics, [24, 24])
+    metrics = performance_metrics(result.get("equity_curve") or [], result.get("trades") or [])
+    writer.performance_table(metrics)
 
     account = result.get("account") or {}
     account_labels = [
