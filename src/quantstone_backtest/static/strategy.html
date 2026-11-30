@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-32"><link rel="stylesheet" href="/research.css?v=20261130-32"><script defer src="/app.js?v=20261130-32"></script><script type="module" src="/editor.js?v=20261130-32"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-33"><link rel="stylesheet" href="/research.css?v=20261130-33"><script defer src="/app.js?v=20261130-33"></script><script type="module" src="/editor.js?v=20261130-33"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
@@ -60,7 +60,7 @@
           <button type="button" data-performance-target="returns">收益分析</button>
         </nav>
         <section id="result-overview" class="panel results-panel">
-          <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="export-button" class="secondary" disabled>导出结果</button></div></header>
+          <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="export-button" class="secondary" disabled>导出 CSV</button></div></header>
           <div class="progress-track"><progress id="progress" max="1" value="0"></progress><span id="progress-text" class="hint"></span></div>
           <div id="demo-warning" class="demo-warning" role="note" hidden><strong>当前结果使用合成测试行情</strong><span>仅用于验证回测流程，不能用于评价策略收益或风险。</span></div>
           <div class="performance-strip">
@@ -85,11 +85,11 @@
           <header><div><h2>收益分析</h2><p>按日、周、月观察收益表现与分布</p></div><span id="return-analysis-count">0 个交易日</span></header>
           <div class="return-analysis-toolbar"><span id="return-analysis-benchmark">未设置基准</span><div class="return-mode-control"><span>分布与热力图</span><button type="button" data-return-mode="strategy" class="active">策略</button><button type="button" data-return-mode="benchmark">基准</button><button type="button" data-return-mode="excess" title="超额收益 = (1 + 策略收益) / (1 + 基准收益) − 1">超额</button></div></div>
           <div class="return-analysis-grid">
-            <article class="return-analysis-card"><h3>周收益</h3><p>每周复合收益率<span class="return-comparison-legend" hidden><i class="strategy-dot"></i>策略 <i class="benchmark-dot"></i>基准</span></p><div id="weekly-return-bars" class="return-analysis-chart"></div><div id="weekly-return-bars-range" class="return-chart-range" hidden></div></article>
+            <article class="return-analysis-card"><h3>周收益<span id="weekly-return-bars-shortcuts" class="return-range-shortcuts"></span></h3><p>每周复合收益率<span class="return-comparison-legend" hidden><i class="strategy-dot"></i>策略 <i class="benchmark-dot"></i>基准</span></p><div id="weekly-return-bars" class="return-analysis-chart"></div><div id="weekly-return-bars-range" class="return-chart-range" hidden></div></article>
             <article class="return-analysis-card"><h3 data-analysis-heading="周收益分布">策略周收益分布</h3><p>区间出现次数</p><div id="weekly-return-distribution" class="return-analysis-chart"></div></article>
-            <article class="return-analysis-card"><h3>月收益</h3><p>每月复合收益率<span class="return-comparison-legend" hidden><i class="strategy-dot"></i>策略 <i class="benchmark-dot"></i>基准</span></p><div id="monthly-return-bars" class="return-analysis-chart"></div><div id="monthly-return-bars-range" class="return-chart-range" hidden></div></article>
+            <article class="return-analysis-card"><h3>月收益<span id="monthly-return-bars-shortcuts" class="return-range-shortcuts"></span></h3><p>每月复合收益率<span class="return-comparison-legend" hidden><i class="strategy-dot"></i>策略 <i class="benchmark-dot"></i>基准</span></p><div id="monthly-return-bars" class="return-analysis-chart"></div><div id="monthly-return-bars-range" class="return-chart-range" hidden></div></article>
             <article class="return-analysis-card"><h3 data-analysis-heading="月收益分布">策略月收益分布</h3><p>区间出现次数</p><div id="monthly-return-distribution" class="return-analysis-chart"></div></article>
-            <article class="return-analysis-card"><h3>日收益</h3><p>每日收益率<span class="return-comparison-legend" hidden><i class="strategy-dot"></i>策略 <i class="benchmark-dot"></i>基准</span></p><div id="daily-return-bars" class="return-analysis-chart"></div><div id="daily-return-bars-range" class="return-chart-range" hidden></div></article>
+            <article class="return-analysis-card"><h3>日收益<span id="daily-return-bars-shortcuts" class="return-range-shortcuts"></span></h3><p>每日收益率<span class="return-comparison-legend" hidden><i class="strategy-dot"></i>策略 <i class="benchmark-dot"></i>基准</span></p><div id="daily-return-bars" class="return-analysis-chart"></div><div id="daily-return-bars-range" class="return-chart-range" hidden></div></article>
             <article class="return-analysis-card"><h3 data-analysis-heading="日收益分布">策略日收益分布</h3><p>区间出现次数</p><div id="daily-return-distribution" class="return-analysis-chart"></div></article>
             <article class="return-analysis-card heatmap-card"><h3 data-analysis-heading="周收益热力图">策略周收益热力图</h3><p>横轴为年份，纵轴为周次；格内标注该周首个交易日</p><div id="weekly-return-heatmap" class="return-heatmap"></div></article>
             <article class="return-analysis-card heatmap-card"><h3 data-analysis-heading="月收益热力图">策略月收益热力图</h3><p>横轴为年份，纵轴为月份</p><div id="monthly-return-heatmap" class="return-heatmap"></div></article>

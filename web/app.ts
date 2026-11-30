@@ -76,6 +76,23 @@ const shortDate = (value?: string) => value ? new Date(value).toLocaleString("zh
 const marketTimestamp = (value: unknown) => String(value || "").slice(0, 19).replace("T", " ");
 const marketTime = (value: unknown) => marketTimestamp(value).slice(11) || "—";
 const securityLabel = (row: Row) => row.name ? `${row.symbol} ${row.name}` : row.symbol;
+const tradeFees = (row: Row) => Object.values((row.fees || {}) as Record<string,string>).reduce((sum,value)=>sum+Number(value),0);
+const csvCell = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+function resultCsv(run:Job){
+  if(!run.result)return "";const result=run.result,rows:Array<unknown[]> = [],section=(title:string,headers:unknown[],values:Array<unknown[]>)=>{rows.push([title],headers,...values,[])};
+  const metricLabels:Record<string,string>={total_return:"累计收益",annualized_return:"年化收益",max_drawdown:"最大回撤",annualized_volatility:"年化波动率",sharpe:"Sharpe",positive_day_rate:"上涨日占比",benchmark_return:"基准收益",excess_return:"超额收益",trade_count:"成交笔数",trading_days:"交易日数",max_drawdown_start:"最大回撤开始",max_drawdown_end:"最大回撤结束"};
+  section("回测信息",["项目","值"],[["策略",run.name],["开始日期",run.start],["结束日期",run.end],["频率",run.frequency],["基准",result.benchmark?.symbol||"未设置"]]);
+  section("绩效指标",["指标","值"],Object.entries(result.metrics).map(([key,value])=>[metricLabels[key]||key,value]));
+  section("账户摘要",["项目","值"],[["初始资金",result.account.initial_cash],["可用资金",result.account.available_cash],["持仓市值",result.account.market_value],["账户总资产",result.account.equity],["已实现盈亏",result.account.realized_pnl],["未实现盈亏",result.account.unrealized_pnl],["累计盈亏",result.account.total_pnl],["累计费用",result.account.total_fees],["最新净值",result.account.net_value]]);
+  section("净值曲线",["日期","账户权益","策略净值","基准净值","超额净值"],result.equity_curve.map(row=>[row.date,row.equity,row.net_value,row.benchmark_net_value,row.excess_net_value]));
+  section("成交明细",["日期","时间","股票代码","股票名称","方向","成交价","成交数量","成交金额","费用","平仓盈亏"],result.trades.map(row=>[String(row.timestamp).slice(0,10),marketTime(row.timestamp),row.symbol,row.name||"",row.side==="buy"?"买入":"卖出",row.price,row.quantity,Number(row.price)*Number(row.quantity),tradeFees(row),row.realized_pnl??""]));
+  section("历史持仓",["日期","股票代码","股票名称","数量","可卖数量","成本价","收盘价","市值","浮动盈亏"],(result.position_history||[]).flatMap(day=>day.positions.map(row=>[day.date,row.symbol,row.name||"",row.quantity,row.sellable,row.average_cost,row.price,row.market_value,row.unrealized_pnl])));
+  section("运行日志",["时间","内容"],result.logs.map(row=>[marketTimestamp(row.time),row.message]));
+  return "\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n");
+}
+function exportResultCsv(run:Job){
+  const content=resultCsv(run);if(!content)return;const anchor=node("a");anchor.href=URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));anchor.download=`quantstone-${run.id}.csv`;anchor.click();setTimeout(()=>URL.revokeObjectURL(anchor.href),1000);
+}
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text?: string): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag); if (className) element.className = className;
   if (text !== undefined) element.textContent = text; return element;
@@ -279,7 +296,7 @@ function periodReturns(rows: ReturnPoint[], period: "week"|"month"): ReturnPoint
   return [...grouped.values()].map(group=>({date:group.date,value:group.growth-1}));
 }
 function returnBarChart(target:string,points:ReturnPoint[],label:string,benchmark:ReturnPoint[]=[]){
-  const rangeTarget=$(`${target}-range`);if(!points.length){emptyChart("暂无收益数据",target);rangeTarget.hidden=true;rangeTarget.replaceChildren();return}
+  const rangeTarget=$(`${target}-range`),shortcutTarget=$(`${target}-shortcuts`);if(!points.length){emptyChart("暂无收益数据",target);rangeTarget.hidden=true;rangeTarget.replaceChildren();shortcutTarget.replaceChildren();return}
   const allPoints=points,rangeKey=`${job?.id||"empty"}:${target}`,window=periodChartWindows.get(rangeKey)||{start:0,end:1},startIndex=Math.min(allPoints.length-1,Math.floor(window.start*allPoints.length+1e-9)),endIndex=Math.max(startIndex+1,Math.min(allPoints.length,Math.ceil(window.end*allPoints.length-1e-9)));points=allPoints.slice(startIndex,endIndex);
   const {svg,make,width,height}=svgChart(target,label,250),left=50,right=width-12,top=18,bottom=height-34,values=[...points.map(point=>point.value),...benchmark.slice(startIndex,endIndex).map(point=>point.value)],minimum=Math.min(0,...values),maximum=Math.max(0,...values),spread=Math.max(maximum-minimum,.001),y=(value:number)=>bottom-(value-minimum)/spread*(bottom-top),zero=y(0),barWidth=Math.max(1,Math.min(16,(right-left)/points.length*.7));
   for(let index=0;index<4;index++){const value=minimum+spread*index/3;make("line",{x1:left,y1:y(value),x2:right,y2:y(value),stroke:"#e6ebf1"});make("text",{x:left-7,y:y(value)+4,"text-anchor":"end","font-size":11,fill:"#718096"},`${fmt(value*100,1)}%`)}
@@ -295,7 +312,7 @@ function returnBarChart(target:string,points:ReturnPoint[],label:string,benchmar
   renderPeriodChartRange(target,allPoints,label,window,benchmark);
 }
 function renderPeriodChartRange(target:string,points:ReturnPoint[],label:string,window:{start:number;end:number},benchmark:ReturnPoint[]=[]){
-  const control=$(`${target}-range`);control.hidden=false;control.replaceChildren();const startLabel=node("span","return-range-label"),track=node("div","return-range-track"),preview=document.createElementNS("http://www.w3.org/2000/svg","svg"),leftMask=node("div","return-range-mask left"),rightMask=node("div","return-range-mask right"),selection=node("div","return-range-selection"),startHandle=node("button","return-range-handle start"),endHandle=node("button","return-range-handle end"),endLabel=node("span","return-range-label"),shortcuts=node("div","return-range-shortcuts");preview.setAttribute("viewBox","0 0 1000 34");preview.setAttribute("preserveAspectRatio","none");preview.setAttribute("aria-hidden","true");startHandle.setAttribute("type","button");endHandle.setAttribute("type","button");startHandle.setAttribute("aria-label",`${label}范围开始`);endHandle.setAttribute("aria-label",`${label}范围结束`);selection.append(startHandle,endHandle);track.append(preview,leftMask,rightMask,selection);control.append(startLabel,track,endLabel,shortcuts);
+  const control=$(`${target}-range`),shortcuts=$(`${target}-shortcuts`);control.hidden=false;control.replaceChildren();shortcuts.replaceChildren();const startLabel=node("span","return-range-label start"),track=node("div","return-range-track"),preview=document.createElementNS("http://www.w3.org/2000/svg","svg"),leftMask=node("div","return-range-mask left"),rightMask=node("div","return-range-mask right"),selection=node("div","return-range-selection"),startHandle=node("button","return-range-handle start"),endHandle=node("button","return-range-handle end"),endLabel=node("span","return-range-label end");preview.setAttribute("viewBox","0 0 1000 34");preview.setAttribute("preserveAspectRatio","none");preview.setAttribute("aria-hidden","true");startHandle.setAttribute("type","button");endHandle.setAttribute("type","button");startHandle.setAttribute("aria-label",`${label}范围开始`);endHandle.setAttribute("aria-label",`${label}范围结束`);selection.append(startHandle,endHandle);track.append(preview,leftMask,rightMask,selection);control.append(track,startLabel,endLabel);
   const namespace="http://www.w3.org/2000/svg",maximum=Math.max(.0001,...points.map(point=>Math.abs(point.value))),barWidth=Math.max(1,920/points.length*.7);points.forEach((point,index)=>{const x=(index+.5)/points.length*1000,height=Math.max(1,Math.abs(point.value)/maximum*14),bar=document.createElementNS(namespace,"rect");bar.setAttribute("x",String(x-barWidth/2));bar.setAttribute("y",String(point.value>=0?17-height:17));bar.setAttribute("width",String(barWidth));bar.setAttribute("height",String(height));bar.setAttribute("class",point.value>=0?"gain":"loss");preview.append(bar)});const axis=document.createElementNS(namespace,"line");axis.setAttribute("x1","0");axis.setAttribute("x2","1000");axis.setAttribute("y1","17");axis.setAttribute("y2","17");axis.setAttribute("class","axis");preview.prepend(axis);
   const rangeKey=`${job?.id||"empty"}:${target}`,minimumRange=1/points.length;let drag:null|{mode:"start"|"end"|"move";pointerId:number;originX:number;start:number;end:number}=null;
   const update=(start:number,end:number)=>{window.start=Math.max(0,Math.min(start,end-minimumRange));window.end=Math.min(1,Math.max(end,start+minimumRange));periodChartWindows.set(rangeKey,{...window});control.style.setProperty("--period-left",`${window.start*100}%`);control.style.setProperty("--period-right",`${(1-window.end)*100}%`);const startIndex=Math.min(points.length-1,Math.floor(window.start*points.length+1e-9)),endIndex=Math.max(startIndex,Math.min(points.length-1,Math.ceil(window.end*points.length-1e-9)-1));startLabel.textContent=points[startIndex].date;endLabel.textContent=points[endIndex].date;startHandle.setAttribute("aria-valuetext",points[startIndex].date);endHandle.setAttribute("aria-valuetext",points[endIndex].date)};update(window.start,window.end);
@@ -380,6 +397,18 @@ function positionHistoryTable(target: HTMLElement, history: NonNullable<Backtest
   }
   tableElement.append(body);target.append(tableElement);
 }
+function tradeHistoryTable(target:HTMLElement,trades:Row[]){
+  target.replaceChildren();if(!trades.length){target.append(node("p","hint","暂无记录"));return}
+  const groups=new Map<string,Row[]>();for(const trade of trades){const date=String(trade.timestamp).slice(0,10),rows=groups.get(date)||[];rows.push(trade);groups.set(date,rows)}
+  const dates=[...groups.keys()].sort((left,right)=>right.localeCompare(left)),tableElement=node("table","position-history-table trade-history-table"),head=node("thead"),header=node("tr");
+  ["展开/收起","日期","成交笔数","买入金额","卖出金额","费用","平仓盈亏"].forEach(title=>header.append(node("th","",title)));head.append(header);tableElement.append(head);const body=node("tbody");
+  dates.forEach((date,dateIndex)=>{const rows=groups.get(date)!,summary=node("tr","position-day-row"),detailRow=node("tr","position-day-detail"),toggle=node("button","position-toggle","▸");let expanded=false;toggle.type="button";
+    const setExpanded=(value:boolean)=>{expanded=value;detailRow.hidden=!value;toggle.textContent=value?"▾":"▸";toggle.setAttribute("aria-label",`${value?"收起":"展开"} ${date} 成交`);summary.setAttribute("aria-expanded",String(value))};setExpanded(dateIndex===0);toggle.onclick=event=>{event.stopPropagation();setExpanded(!expanded)};summary.tabIndex=0;summary.onclick=()=>setExpanded(!expanded);summary.onkeydown=event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setExpanded(!expanded)}};
+    const buys=rows.filter(row=>row.side==="buy"),sells=rows.filter(row=>row.side==="sell"),amount=(values:Row[])=>values.reduce((sum,row)=>sum+Number(row.price)*Number(row.quantity),0),fees=rows.reduce((sum,row)=>sum+tradeFees(row),0),pnl=sells.reduce((sum,row)=>sum+Number(row.realized_pnl||0),0),cells:[Node|string,string,string,string,string,string,string]=[toggle,date,`${rows.length} 笔`,fmt(amount(buys)),fmt(amount(sells)),fmt(fees),fmt(pnl)];
+    cells.forEach(value=>{const cell=node("td");value instanceof Node?cell.append(value):cell.textContent=value;summary.append(cell)});body.append(summary);
+    const detailCell=node("td");detailCell.colSpan=7;const inner=node("div","position-detail-inner");table(inner,[["时间",row=>marketTime(row.timestamp)],["代码 / 名称",row=>securityLabel(row)],["操作",row=>row.side==="buy"?"买入":"卖出"],["成交价",row=>fmt(row.price,3)],["成交数量",row=>row.side==="sell"?`-${row.quantity}`:row.quantity],["成交金额",row=>fmt(Number(row.price)*Number(row.quantity))],["费用",row=>fmt(tradeFees(row))],["平仓盈亏",row=>row.side==="sell"&&row.realized_pnl!==undefined?fmt(row.realized_pnl):"—"]],rows);detailCell.append(inner);detailRow.append(detailCell);body.append(detailRow);
+  });tableElement.append(body);target.append(tableElement);
+}
 function detail() {
   const target = $("detail-content"), result = job?.result;
   const toolbar=$("detail-date-toolbar"),startInput=$<HTMLInputElement>("detail-date-start"),endInput=$<HTMLInputElement>("detail-date-end");
@@ -397,7 +426,7 @@ function detail() {
   if(activeTab==="positions"){toolbar.hidden=true;$("result-detail-count").textContent=`${history.length} 个交易日`;positionHistoryTable(target,history);return;}
   toolbar.hidden=false;startInput.min=job?.start||"";startInput.max=job?.end||"";endInput.min=job?.start||"";endInput.max=job?.end||"";startInput.value=tradeDateStart;endInput.value=tradeDateEnd;
   const trades=(result?.trades||[]).filter(row=>{const date=String(row.timestamp).slice(0,10);return(!tradeDateStart||date>=tradeDateStart)&&(!tradeDateEnd||date<=tradeDateEnd)});$("result-detail-count").textContent=`${trades.length} 笔成交`;$("detail-date-summary").textContent=tradeDateStart||tradeDateEnd?`${tradeDateStart||job?.start} 至 ${tradeDateEnd||job?.end}`:"全部日期";
-  table(target,[["日期",row=>String(row.timestamp).slice(0,10)],["时间",row=>marketTime(row.timestamp)],["代码 / 名称",row=>securityLabel(row)],["操作",row=>row.side==="buy"?"买入":"卖出"],["成交价",row=>fmt(row.price,3)],["成交数量",row=>row.side==="sell"?`-${row.quantity}`:row.quantity],["成交金额",row=>fmt(Number(row.price)*Number(row.quantity))],["费用",row=>fmt(Object.values(row.fees as Record<string,string>).reduce((sum,value)=>sum+Number(value),0))],["平仓盈亏",row=>row.side==="sell"&&row.realized_pnl!==undefined?fmt(row.realized_pnl):"—"]],trades);
+  tradeHistoryTable(target,trades);
 }
 function renderWorkspace() {
   const run=previewJob||job;if(!run)return;const rows=run.result?.equity_curve||run.preview?.equity_curve||[],latest=rows.at(-1),progress=run.progress||{};
@@ -410,7 +439,7 @@ function renderWorkspace() {
 function render() {
   if (!job) return; $("status").textContent = states[job.status] || job.status; $("status").className = `status ${job.status}`; $("result-name").textContent = job.name.replace(/\s*·\s*\d{4}-\d{2}-\d{2}\s*至\s*\d{4}-\d{2}-\d{2}\s*$/,"");
   syncChartRangeControl();
-  $("result-period").textContent = `${job.start} — ${job.end}`; $("result-environment").textContent = `${job.frequency === "1m" ? "1 分钟" : "日线"} · ${job.source === "demo" ? "合成测试行情（非真实）" : "真实行情"}`; $("demo-warning").hidden = job.source !== "demo";
+  $("result-period").textContent = `${job.start} — ${job.end}`; $("result-environment").textContent = `${job.frequency === "1m" ? "1 分钟" : "日线"}${job.source === "demo" ? " · 合成测试行情（非真实）" : ""}`; $("demo-warning").hidden = job.source !== "demo";
   const progress = job.progress || {}; $<HTMLProgressElement>("progress").value = job.status === "completed" ? 1 : Math.min(1, (progress.completed || 0) / (progress.total || 1));
   $("progress-text").textContent = job.status === "running" && progress.total ? `${progress.stage === "loading" ? "加载数据" : "回放交易日"} ${progress.completed}/${progress.total} ${progress.date || ""}` : "";
   $<HTMLButtonElement>("cancel-button").hidden = job.status !== "running"; $<HTMLButtonElement>("export-button").disabled = !job.result;
@@ -474,7 +503,7 @@ if (isStrategyPage) {
   };
   $<HTMLButtonElement>("save-strategy-button").onclick = () => { saveStrategy().catch(reason => showError(errorMessage(reason))); };
   $<HTMLButtonElement>("cancel-button").onclick = async () => { try { if (!selected) return; await api(`/api/runs/${selected}/cancel`, {method: "POST"}); await selectRun(selected); } catch (reason) { showError(errorMessage(reason)); } };
-  $<HTMLButtonElement>("export-button").onclick = () => { if (!job?.result) return; const anchor = node("a"); anchor.href = URL.createObjectURL(new Blob([JSON.stringify(job, null, 2)], {type: "application/json"})); anchor.download = `quantstone-${job.id}.json`; anchor.click(); setTimeout(() => URL.revokeObjectURL(anchor.href), 1000); };
+  $<HTMLButtonElement>("export-button").onclick = () => { if (job) exportResultCsv(job); };
   $<HTMLButtonElement>("refresh-button").onclick = () => { loadHistory().catch(reason => showError(errorMessage(reason))); };
   $<HTMLTextAreaElement>("strategy").oninput = markDirty;
   document.addEventListener("quantstone-save", () => { saveStrategy().catch(reason => showError(errorMessage(reason))); }); document.addEventListener("quantstone-run", () => $<HTMLFormElement>("run-form").requestSubmit());
