@@ -440,6 +440,7 @@ def handle_bar(c):
                 break
             time.sleep(.05)
         assert live["status"] == "running"
+        assert live["elapsed_seconds"] >= 0
         assert "result" not in live
         trade = client.get(f"/api/runs/{identifier}/details/trades").json()
         holdings = client.get(f"/api/runs/{identifier}/details/positions").json()
@@ -450,4 +451,6 @@ def handle_bar(c):
         assert any("撮合成交" in row["message"] for row in logs["items"])
         finished = wait_job(client, identifier)
         assert finished["status"] == "failed"
+        assert finished["elapsed_seconds"] >= 2
+        assert client.get(f"/api/runs/{identifier}").json()["elapsed_seconds"] == finished["elapsed_seconds"]
         assert client.get(f"/api/runs/{identifier}/details/trades").json()["total"] == 1

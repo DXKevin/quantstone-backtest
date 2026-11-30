@@ -3,12 +3,14 @@ import re
 
 from .data import CALENDAR, INDEX_DAILY, demo_benchmark, demo_data, sdk_data
 from .data_quality import MarketStatus
+from .shared_data import SharedDailyData
 from .security_names import NAMECHANGE, SecurityNameResolver
 
 
 class DemandData:
     def __init__(self, config, client=None, warning_sink=None):
         self.config, self.client = config, client
+        self.daily_client = SharedDailyData(client) if config.source == "sdk" and config.frequency == "1d" else client
         self.warning_sink = warning_sink or (lambda message, day: None)
         self.status = MarketStatus(client, config.start, config.end, self.warn) if config.source == "sdk" else None
         self.cache = {}
@@ -23,7 +25,7 @@ class DemandData:
             return demo_data(c.start, c.end, symbols, c.frequency)
         if self.calendar is None:
             self.calendar = self.client.read(CALENDAR, exchange="SSE").to_pylist()
-        return sdk_data(self.client, c.start, c.end, symbols, c.frequency,
+        return sdk_data(self.daily_client, c.start, c.end, symbols, c.frequency,
                         minute_label=c.minute_label, calendar=self.calendar)
 
     def load(self, symbol):

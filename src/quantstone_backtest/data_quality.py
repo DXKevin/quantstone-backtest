@@ -14,6 +14,7 @@ class MarketStatus:
         self.client, self.start, self.end, self.warn = client, start, end, warn
         self.basic = None
         self.suspensions = {}
+        self.suspensions_loaded = False
         self.checked = set()
         self.bar_days = {}
 
@@ -27,8 +28,12 @@ class MarketStatus:
 
     def suspension(self, symbol, day):
         if symbol not in self.suspensions:
-            rows = self.client.read(SUSPEND, start=self.start, end=self.end, ts_code=symbol).to_pylist()
-            self.suspensions[symbol] = rows
+            if not self.suspensions_loaded:
+                rows = self.client.read(SUSPEND, start=self.start, end=self.end).to_pylist()
+                for row in rows:
+                    self.suspensions.setdefault(row["ts_code"], []).append(row)
+                self.suspensions_loaded = True
+            self.suspensions.setdefault(symbol, [])
         rows = [r for r in self.suspensions[symbol] if as_date(r['trade_date']) == day]
         stops = [r for r in rows if r.get('suspend_type') == 'S']
         # A same-day resume plus unspecified stop time is ambiguous, not a full-day halt.

@@ -151,6 +151,14 @@ class JobManager:
         job.setdefault("market", "A股")
         job["progress"] = read_json(path / "progress.json", {})
         if detail:
+            if job.get("created_at") and (job.get("finished_at") or job["status"] == "running"):
+                started = datetime.fromisoformat(job["created_at"])
+                finished = datetime.fromisoformat(job["finished_at"]) if job.get("finished_at") else datetime.now(timezone.utc)
+                if started.tzinfo is None:
+                    started = started.replace(tzinfo=timezone.utc)
+                if finished.tzinfo is None:
+                    finished = finished.replace(tzinfo=timezone.utc)
+                job["elapsed_seconds"] = max(0, (finished - started).total_seconds())
             job["config"] = read_json(path / "config.json")
             if include_result and job["status"] == "completed":
                 if summary:

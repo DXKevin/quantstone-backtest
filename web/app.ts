@@ -209,7 +209,7 @@ function resetResult() {
   $("status").textContent = "尚未开始"; $("result-name").textContent = "等待运行"; $<HTMLProgressElement>("progress").value = 0; $("progress-text").textContent = "";
   $("status").className = "status"; $("result-period").textContent = "尚未选择回测区间"; $("result-environment").textContent = "—"; $("chart-summary").textContent = "每日收盘后的账户净值";
   $("demo-warning").hidden = true;
-  document.querySelectorAll<HTMLElement>("[data-performance]").forEach(element=>{element.textContent="—"}); $("result-duration").textContent = "—";
+  document.querySelectorAll<HTMLElement>("[data-performance]").forEach(element=>{element.textContent="—"}); $("result-duration").textContent = "—"; $("result-elapsed").textContent = "耗时 —";
   $<HTMLButtonElement>("cancel-button").hidden = true; $<HTMLButtonElement>("export-button").disabled = true; $<HTMLButtonElement>("create-simulation-button").disabled = true; emptyChart("运行策略后，在这里查看累计收益。", "chart"); emptyChart("暂无日收益数据", "daily-return-chart"); emptyChart("暂无成交", "trade-chart");
   ["weekly-return-bars","weekly-return-distribution","monthly-return-bars","monthly-return-distribution","daily-return-bars","daily-return-distribution","weekly-return-heatmap","monthly-return-heatmap"].forEach(id=>emptyChart("暂无收益数据",id));$("return-analysis-count").textContent="0 个交易日";
   emptyChart("编译后显示临时回放曲线", "workspace-chart"); $("workspace-return").textContent = "—"; $("workspace-chart-caption").textContent = "编译后显示"; $("workspace-run-status").textContent = "尚未编译"; $("workspace-log").textContent = "编译后显示临时回放日志，不生成正式报告。";
@@ -461,7 +461,20 @@ function renderWorkspace() {
   const errors=[run.error_console||"",run.error||""].filter(Boolean);$("workspace-log").textContent=logMode==="warning"?warningText(run):(logMode==="normal"?normal:errors).filter(Boolean).join("\n")||`暂无${logMode==="normal"?"正常":"错误"}日志。`;
   $("workspace-log").classList.toggle("error",logMode==="error");document.querySelectorAll<HTMLButtonElement>("[data-workspace-log]").forEach(button=>button.classList.toggle("active",button.dataset.workspaceLog===logMode));
 }
+let elapsedJob: Job | null=null, elapsedReceived=0;
+function renderElapsed() {
+  const target=document.getElementById("result-elapsed");
+  if(!target)return;
+  if(job!==elapsedJob){elapsedJob=job;elapsedReceived=performance.now()}
+  const stored=Number(job?.elapsed_seconds);
+  if(!job||!Number.isFinite(stored)){target.textContent="耗时 —";return}
+  const seconds=Math.max(0,Math.floor(stored+(job.status==="running"?(performance.now()-elapsedReceived)/1000:0)));
+  const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60);
+  target.textContent=`耗时 ${hours?hours+"小时 ":""}${minutes||hours?minutes+"分 ":""}${seconds%60}秒`;
+}
+setInterval(()=>{if(!document.hidden&&job?.status==="running")renderElapsed()},1000);
 function render() {
+  renderElapsed();
   if (!job) return; $("status").textContent = simulationId ? simulationStatus : states[job.status] || job.status; $("status").className = `status ${job.status}`; $("result-name").textContent = job.name.replace(/\s*·\s*\d{4}-\d{2}-\d{2}\s*至\s*\d{4}-\d{2}-\d{2}\s*$/,"");
   syncChartRangeControl();
   $("result-period").textContent = `${job.start} — ${job.end}`; $("result-environment").textContent = `${job.frequency === "1m" ? "1 分钟" : "日线"}${job.source === "demo" ? " · 合成测试行情（非真实）" : ""}`; $("demo-warning").hidden = job.source !== "demo";
@@ -663,7 +676,7 @@ async function openSimulationReport() {
         signature = nextSignature;
         job = {id:item.id,name:item.name,status:item.result?"completed":"waiting",source:config.source,
           frequency:config.frequency,start:item.start_date,end:item.last_completed_date||item.start_date,
-          created_at:item.created_at,result:item.result||undefined,console:item.job?.console||"",
+          created_at:item.job?.created_at||item.created_at,finished_at:item.job?.finished_at,elapsed_seconds:item.job?.elapsed_seconds,result:item.result||undefined,console:item.job?.console||"",
           live_details:item.job?.status==="running"&&item.job?.live_details,live_run_id:item.job?.status==="running"?item.job?.id:undefined,live_logs:item.job?.live_logs,warning_console:item.job?.warning_console||"",error_console:item.job?.error_console||"",error:item.last_error||""};
         render();
         $("status").textContent = simulationStatus;
