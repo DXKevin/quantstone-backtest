@@ -226,13 +226,16 @@ def test_strategy_benchmark_is_normalized_and_produces_excess_return():
         context.set_benchmark("000300.SH")
 
     rows = [
-        {"date": "2026-11-02", "close": "100"},
+        {"date": "2026-10-30", "close": "100"},
+        {"date": "2026-11-02", "close": "105"},
         {"date": "2026-11-03", "close": "110"},
     ]
     result = Engine(
         [bar(2), bar(3)], SimpleNamespace(init=init), fees=FREE,
         benchmark_loader=lambda symbol: rows,
     ).run()
+    assert result["equity_curve"][0]["benchmark_net_value"] == "1.05"
+    assert len(result["equity_curve"]) == 2
     assert result["benchmark"] == {"symbol": "000300.SH"}
     assert result["equity_curve"][-1]["benchmark_net_value"] == "1.1"
     assert D(result["metrics"]["benchmark_return"]) == D("0.1")
@@ -452,3 +455,10 @@ def test_failed_sell_releases_shares_and_does_not_retry():
     assert len(result['trades'])==1
     assert result['orders'][-1]['status']=='expired'
     assert result['account']['positions'][0]['sellable']==100
+
+
+def test_benchmark_missing_prior_close_fails_instead_of_zero_first_day():
+    strategy = SimpleNamespace(init=lambda c: c.set_benchmark("000300.SH"))
+    with pytest.raises(ValueError, match="回测开始前"):
+        Engine([bar(2)], strategy, benchmark_loader=lambda _: [
+            {"date": "2026-11-02", "close": "100"}]).run()

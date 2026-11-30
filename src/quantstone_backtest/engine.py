@@ -59,6 +59,14 @@ class Context:
         self._engine.benchmark_symbol = str(symbol).strip().upper()
         rows = self._engine.benchmark_loader(self._engine.benchmark_symbol)
         self._engine.benchmark_closes = {row["date"]: decimal(row["close"]) for row in rows}
+        prior = [day for day in self._engine.benchmark_closes if day < self._engine.start.isoformat()]
+        if not prior:
+            raise ValueError("基准缺少回测开始前的收盘价，无法计算首日收益")
+        base = self._engine.benchmark_closes[max(prior)]
+        if not base.is_finite() or base <= 0:
+            raise ValueError("基准回测起点收盘价无效")
+        self._engine.benchmark_base = base
+        self._engine.benchmark_last = base
 
     def set_simulation_schedule(self, *, suggested_time="18:30", timezone="Asia/Shanghai"):
         """Declare the default schedule shown when creating a simulation account."""
@@ -378,7 +386,6 @@ class Engine:
                 close = self.benchmark_closes.get(session.isoformat(), self.benchmark_last)
                 if close is not None:
                     self.benchmark_last = close
-                    self.benchmark_base = self.benchmark_base or close
                     benchmark_net_value = close / self.benchmark_base
                     point["benchmark_net_value"] = benchmark_net_value
                     point["excess_net_value"] = snapshot["net_value"] / benchmark_net_value

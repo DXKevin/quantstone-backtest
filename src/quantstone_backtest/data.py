@@ -99,7 +99,10 @@ def demo_data(start, end, symbols, frequency):
 
 
 def demo_benchmark(start, end, symbol):
-    rows, cursor, index = [], start, 0
+    prior = start - timedelta(days=1)
+    while prior.weekday() >= 5:
+        prior -= timedelta(days=1)
+    rows, cursor, index = [], prior, 0
     while cursor <= end:
         if cursor.weekday() < 5:
             close = Decimal("1000") + Decimal(str(35 * math.sin(index / 19))) + Decimal(index) / 8

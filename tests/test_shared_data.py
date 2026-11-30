@@ -73,12 +73,13 @@ def test_daily_prepare_finishes_sdk_reads_before_dynamic_stock_access():
         def read(self, dataset, **kwargs):
             assert not self.forbidden, f"SDK requested during replay: {dataset}"
             rows = {
-                CALENDAR: [{"cal_date": day, "is_open": 1}],
+                CALENDAR: [{"cal_date": date(2025, 12, 31), "is_open": 1}, {"cal_date": day, "is_open": 1}],
                 DAILY: [{"ts_code": symbol, "trade_date": day, "open": 10, "high": 11,
                          "low": 9, "close": 10, "vol": 100, "amount": 100}],
                 LIMITS: [{"ts_code": symbol, "trade_date": day, "up_limit": 11, "down_limit": 9}],
                 FACTORS: [{"ts_code": symbol, "trade_date": day, "adj_factor": 1}],
-                INDEX_DAILY: [{"ts_code": "000300.SH", "trade_date": day, "close": 4000}],
+                INDEX_DAILY: [{"ts_code": "000300.SH", "trade_date": date(2025, 12, 31), "close": 4000},
+                              {"ts_code": "000300.SH", "trade_date": day, "close": 4040}],
                 BASIC: [{"ts_code": symbol, "list_date": date(1991, 4, 3)}],
                 SUSPEND: [], NAMECHANGE: [],
             }

@@ -3,7 +3,7 @@ import re
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from .data import DAILY, LIMITS, FACTORS, CALENDAR, INDEX_DAILY, demo_benchmark, demo_data, sdk_data
+from .data import as_date, DAILY, LIMITS, FACTORS, CALENDAR, INDEX_DAILY, demo_benchmark, demo_data, sdk_data
 from .data_quality import BASIC, SUSPEND, MarketStatus
 from .shared_data import SharedDailyData
 from .security_names import NAMECHANGE, SecurityNameResolver
@@ -94,7 +94,7 @@ class DemandData:
         c = self.config
         if c.source == "demo":
             return demo_benchmark(c.start, c.end, symbol)
-        rows = self.daily_client.read(INDEX_DAILY, start=c.start, end=c.end, ts_code=symbol).to_pylist()
+        rows = self.daily_client.read(INDEX_DAILY, start=c.start - timedelta(days=45), end=c.end, ts_code=symbol).to_pylist()
         result = sorted(
             ({"date": str(row["trade_date"]), "close": str(row["close"])} for row in rows if row.get("close") is not None),
             key=lambda row: row["date"],
@@ -103,6 +103,10 @@ class DemandData:
             raise ValueError(f"基准指数 {symbol} {c.end} 日线尚未更新，模拟盘暂停推进")
         if not result:
             raise ValueError(f"基准指数 {symbol} 在回测区间内没有日线数据")
+        prior_days = [as_date(row["cal_date"]) for row in self.calendar or []
+                      if row["is_open"] == 1 and as_date(row["cal_date"]) < c.start]
+        if not prior_days or not any(row["date"] == max(prior_days).isoformat() for row in result):
+            raise ValueError(f"基准指数 {symbol} 缺少回测开始前最后一个交易日收盘价，无法计算首日收益")
         self.bundle.metadata.setdefault("datasets", []).append(INDEX_DAILY)
         return result
 
