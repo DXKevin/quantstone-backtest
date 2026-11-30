@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-39"><link rel="stylesheet" href="/research.css?v=20261130-39"><script defer src="/app.js?v=20261130-39"></script><script type="module" src="/editor.js?v=20261130-39"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-40"><link rel="stylesheet" href="/research.css?v=20261130-40"><script defer src="/app.js?v=20261130-40"></script><script type="module" src="/editor.js?v=20261130-40"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>BACKTEST</small></span></a></header>
@@ -64,14 +64,21 @@
           <div class="progress-track"><progress id="progress" max="1" value="0"></progress><span id="progress-text" class="hint"></span></div>
           <div id="demo-warning" class="demo-warning" role="note" hidden><strong>当前结果使用合成测试行情</strong><span>仅用于验证回测流程，不能用于评价策略收益或风险。</span></div>
           <div class="performance-strip">
-            <article><span>累计收益</span><strong id="return-value">—</strong></article>
-            <article><span>年化收益</span><strong id="annualized-return-value">—</strong></article>
-            <article><span>最大回撤</span><strong id="drawdown-value">—</strong></article>
-            <article><span>Sharpe</span><strong id="sharpe-value">—</strong></article>
-            <article><span>基准收益</span><strong id="volatility-value">—</strong></article>
-            <article><span>超额收益</span><strong id="positive-day-value">—</strong></article>
-            <article><span>账户总资产</span><strong id="equity-value">—</strong></article>
-            <article><span>成交笔数</span><strong id="trades-value">—</strong></article>
+            <article title="期末净值减1"><span>策略收益</span><strong data-performance="total_return" data-format="percent">—</strong></article>
+            <article title="基准期末净值减1"><span>基准收益</span><strong data-performance="benchmark_return" data-format="percent">—</strong></article>
+            <article title="252交易日复合年化"><span>策略年化收益率</span><strong data-performance="annualized_return" data-format="percent">—</strong></article>
+            <article title="252交易日复合年化"><span>基准年化收益</span><strong data-performance="benchmark_annualized_return" data-format="percent">—</strong></article>
+            <article title="日收益回归截距×252；无风险收益率为0"><span>Alpha</span><strong data-performance="alpha" data-format="number">—</strong></article>
+            <article title="策略与基准日收益协方差 / 基准日收益方差"><span>Beta</span><strong data-performance="beta" data-format="number">—</strong></article>
+            <article title="日均收益 / 日收益标准差×√252；无风险收益率为0"><span>Sharpe</span><strong data-performance="sharpe" data-format="number">—</strong></article>
+            <article title="日均收益 / 下行偏差×√252；目标收益率为0"><span>Sortino</span><strong data-performance="sortino" data-format="number">—</strong></article>
+            <article title="日均主动收益 / 主动收益标准差×√252"><span>Information Ratio</span><strong data-performance="information_ratio" data-format="number">—</strong></article>
+            <article title="日收益标准差×√252"><span>Volatility</span><strong data-performance="annualized_volatility" data-format="number">—</strong></article>
+            <article title="相对历史最高净值的最大跌幅"><span>最大回撤</span><strong data-performance="max_drawdown" data-format="percent">—</strong></article>
+            <article title="策略减基准的日收益差标准差×√252"><span>Tracking Error</span><strong data-performance="tracking_error" data-format="number">—</strong></article>
+            <article title="负日收益平方按全部交易日取均值后开方×√252"><span>Downside Risk</span><strong data-performance="downside_risk" data-format="number">—</strong></article>
+            <article title="盈利交易日 / 全部交易日"><span>胜率</span><strong data-performance="positive_day_rate" data-format="percent">—</strong></article>
+            <article title="盈利卖出成交次数 / 卖出成交次数；使用已实现盈亏"><span>次胜率</span><strong data-performance="trade_win_rate" data-format="percent">—</strong></article>
           </div>
           <section id="performance-chart" class="wide-chart-section">
             <div class="result-section-heading"><div><h3>累计收益</h3><p id="chart-summary">每日收盘后的账户收益</p></div><div class="chart-heading-actions"><div class="chart-legend" aria-label="收益曲线显示控制"><button type="button" class="benchmark-line" data-chart-series="benchmark" aria-pressed="true">基准收益</button><button type="button" class="strategy-line" data-chart-series="strategy" aria-pressed="true">策略收益</button><button type="button" class="excess-line" data-chart-series="excess" aria-pressed="true">超额收益</button></div><div class="chart-axis-toggle" aria-label="收益图纵轴类型"><button type="button" data-chart-axis="linear" aria-pressed="true">普通轴</button><button type="button" data-chart-axis="log" aria-pressed="false">对数轴</button></div></div></div>
