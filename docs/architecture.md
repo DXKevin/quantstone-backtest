@@ -120,3 +120,5 @@ worker 使用 live_store.LiveWriter，以约200ms周期追加成交、每日收�
 ## 外部策略模块
 
 通用导入支持在strategy_modules.py；开发环境默认读取仓库strategies目录。部署为安装包时通过QUANTSTONE_STRATEGY_PATH指定策略目录，多个目录用系统路径分隔符分隔。路径追加至sys.path，策略可在顶层或回调里使用普通Python导入。独立worker执行前及恢复检查点前配置路径；不同策略任务在不同进程，不共享模块缓存。
+
+具体策略在strategies目录中管理，不打包进quantstone_backtest核心。用户策略及辅助模块仅在本地保留，strategies目录不纳入Git。策略依赖通用框架接口，框架不导入具体策略。检查点保守记录配置策略目录内所有.py源码指纹，任一辅助模块修改即使检查点失效；不把因子文件纳入扫描。旧检查点无法加载时按现有机制警告并完整重放。
