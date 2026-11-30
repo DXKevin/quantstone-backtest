@@ -188,3 +188,16 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offse
 
 /* Performance template: a single scrollable row. */
 .strategy-page .performance-strip{grid-template-columns:repeat(15,minmax(max-content,1fr))}.strategy-page .performance-strip article{min-width:78px;padding:7px 10px;border-bottom:0;border-right:1px solid #e2e6ec}.strategy-page .performance-strip article:last-child{border-right:0}.strategy-page .performance-strip span{font-size:12px;margin-bottom:5px;font-weight:500}.strategy-page .performance-strip strong{font-size:14px;font-weight:650}
+
+/* Shared backtest/simulation report workspace. */
+.simulation-report .strategy-context-bar,.simulation-report [data-worktab],.simulation-report #create-simulation-button,.simulation-report #cancel-button{display:none!important}
+.simulation-report .workbench-tabs{gap:14px!important;height:auto!important;min-height:44px;flex-wrap:wrap;align-items:center;padding:5px 0}
+.simulation-report-title{font-size:14px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.simulation-report-settings{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.simulation-report-settings select,.simulation-report-settings input{padding:5px 8px;font-size:12px}
+.simulation-report .workbench-tabs .simulation-report-settings button{padding:6px 10px;border:1px solid #d6deeb;border-radius:4px;font-size:12px;background:white;color:#34445d}
+.simulation-report .workbench-tabs .simulation-report-settings .primary{background:var(--blue);color:white;border-color:var(--blue)}
+.simulation-report-status{font-size:12px;color:#718096}
+.simulation-sparkline{width:220px}.simulation-sparkline svg{width:220px;height:58px;display:block}.simulation-sparkline-legend{display:flex;gap:14px;font-size:11px;font-variant-numeric:tabular-nums}.simulation-sparkline-legend .strategy{color:#d95855}.simulation-sparkline-legend .benchmark{color:#668ab0}
+.simulation-list-card .strategy-table td{padding-top:8px;padding-bottom:8px}
+@media(max-width:700px){.simulation-report-settings{margin-left:0}.simulation-report-title{max-width:190px}}

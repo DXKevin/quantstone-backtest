@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from math import isfinite
 from pathlib import Path
 import threading
 from typing import Literal
@@ -178,10 +179,14 @@ class SimulationManager:
             record = self._reconcile(self._read(identifier))
             value = dict(record)
             if detail:
+                value["config"] = read_json(self.path(identifier) / "config.json")
                 value["result"] = read_json(self.path(identifier) / "result.json")
                 value["executions"] = list(reversed(read_json(self.path(identifier) / "executions.json", [])))
-                if record.get("status") == "running" and record.get("last_job_id"):
+                if record.get("last_job_id"):
                     value["job"] = self.jobs.get(record["last_job_id"])
+            else:
+                result = read_json(self.path(identifier) / "result.json", {}) or {}
+                value["recent_returns"] = recent_returns(result.get("equity_curve") or [])
             return value
 
     def list(self) -> list[dict]:
@@ -227,7 +232,7 @@ class SimulationManager:
     def cancel(self, identifier: str) -> dict:
         with self.lock:
             record = self._read(identifier)
-            if record.get("status") == "running" and record.get("last_job_id"):
+            if record.get("last_job_id"):
                 self.jobs.cancel(record["last_job_id"])
             return self.get(identifier)
 
@@ -257,3 +262,24 @@ class SimulationManager:
         self.stop_event.set()
         if self.thread:
             self.thread.join(timeout=2)
+
+
+def recent_returns(curve: list[dict], count: int = 30) -> list[dict]:
+    """Rebase both series to the close before the visible window, or inception."""
+    offset = max(0, len(curve) - count)
+    previous = curve[offset - 1] if offset else {}
+    def number(value):
+        try:
+            parsed = float(value)
+            return parsed if isfinite(parsed) and parsed > 0 else None
+        except (TypeError, ValueError):
+            return None
+    bases = {key: number(previous.get(key) if offset else 1) for key in ("net_value", "benchmark_net_value")}
+    rows = []
+    for point in curve[offset:]:
+        row = {"date": point["date"]}
+        for key, label in (("net_value", "strategy"), ("benchmark_net_value", "benchmark")):
+            value = number(point.get(key))
+            row[label] = value / bases[key] - 1 if value is not None and bases[key] else None
+        rows.append(row)
+    return rows

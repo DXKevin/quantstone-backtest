@@ -57,6 +57,8 @@ const periodChartWindows = new Map<string,{start:number;end:number}>();
 let scope: StrategyScope = "all", collapsedFolders = new Set<string>();
 try { collapsedFolders = new Set<string>(JSON.parse(localStorage.getItem("quantstone.strategyFolders.collapsed") || "[]")); } catch {}
 try { if(localStorage.getItem("quantstone.chartScale")==="log")chartScaleMode="log" } catch {}
+const simulationId = document.body.classList.contains("simulation-report") ? new URLSearchParams(location.search).get("id") : null;
+let simulationStatus = "等待运行";
 const isStrategyPage = document.body.classList.contains("strategy-page");
 const getStrategyCode = () => window.quantstoneEditor?.getValue() ?? $<HTMLTextAreaElement>("strategy").value;
 const setStrategyCode = (value: string) => window.quantstoneEditor ? window.quantstoneEditor.setValue(value) : $<HTMLTextAreaElement>("strategy").value = value;
@@ -83,7 +85,7 @@ const marketTime = (value: unknown) => marketTimestamp(value).slice(11) || "—"
 const securityLabel = (row: Row) => row.name ? `${row.symbol} ${row.name}` : row.symbol;
 const tradeFees = (row: Row) => Object.values((row.fees || {}) as Record<string,string>).reduce((sum,value)=>sum+Number(value),0);
 async function exportResultWorkbook(run:Job){
-  const response=await fetch(`/api/runs/${run.id}/export.xlsx`,{headers:{"X-Quantstone-Client":"workbench"}});
+  const response=await fetch(simulationId ? `/api/simulations/${simulationId}/export.xlsx` : `/api/runs/${run.id}/export.xlsx`,{headers:{"X-Quantstone-Client":"workbench"}});
   if(!response.ok){let message="导出失败";try{message=(await response.json() as ApiErrorResponse).detail as string||message}catch{}throw new Error(message)}
   const anchor=node("a"),url=URL.createObjectURL(await response.blob());anchor.href=url;anchor.download=`quantstone-${run.id}.xlsx`;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
@@ -431,7 +433,7 @@ function renderWorkspace() {
   $("workspace-log").classList.toggle("error",logMode==="error");document.querySelectorAll<HTMLButtonElement>("[data-workspace-log]").forEach(button=>button.classList.toggle("active",button.dataset.workspaceLog===logMode));
 }
 function render() {
-  if (!job) return; $("status").textContent = states[job.status] || job.status; $("status").className = `status ${job.status}`; $("result-name").textContent = job.name.replace(/\s*·\s*\d{4}-\d{2}-\d{2}\s*至\s*\d{4}-\d{2}-\d{2}\s*$/,"");
+  if (!job) return; $("status").textContent = simulationId ? simulationStatus : states[job.status] || job.status; $("status").className = `status ${job.status}`; $("result-name").textContent = job.name.replace(/\s*·\s*\d{4}-\d{2}-\d{2}\s*至\s*\d{4}-\d{2}-\d{2}\s*$/,"");
   syncChartRangeControl();
   $("result-period").textContent = `${job.start} — ${job.end}`; $("result-environment").textContent = `${job.frequency === "1m" ? "1 分钟" : "日线"}${job.source === "demo" ? " · 合成测试行情（非真实）" : ""}`; $("demo-warning").hidden = job.source !== "demo";
   const progress = job.progress || {}; $<HTMLProgressElement>("progress").value = job.status === "completed" ? 1 : Math.min(1, (progress.completed || 0) / (progress.total || 1));
@@ -447,7 +449,7 @@ function render() {
   if(result)$("chart-summary").textContent=String(result.equity_curve.length)+" 个交易日"+(result.benchmark?.symbol?" · 基准 "+result.benchmark.symbol:" · 未设置基准");
   if (result) renderResultCharts(result);
   else if (previewRows.length && metrics) { renderChartRangePreview();chart(previewRows,metrics); dailyReturnChart(previewRows); tradeChart([]); $("chart-summary").textContent=`已回放 ${previewRows.length} / ${progress.total || "—"} 个交易日`; }
-  else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } if(!$<HTMLElement>("result-returns").hidden)renderReturnAnalysis(result);detail(); renderWorkspace();
+  else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } if(!$<HTMLElement>("result-returns").hidden)renderReturnAnalysis(result);detail(); if(!simulationId)renderWorkspace();
 }
 async function selectRun(id: string) {
   if(chartWindowJob!==id){chartWindow={start:0,end:1};chartWindowJob=id}selected = id; clearTimeout(timer); const current = await api<Job>(`/api/runs/${id}`); if (selected !== id) return; job = current; render();
@@ -548,7 +550,7 @@ if (!isStrategyPage) {
   } catch (reason) { showError(errorMessage(reason)); } };
 }
 
-void (async () => { try { if (isStrategyPage) await openStrategy(location.pathname.split("/").pop() || ""); else { exampleCode = (await api<{strategy: string}>("/api/example")).strategy; await loadStrategies(); } } catch (reason) { showError(errorMessage(reason)); } })();
+void (async () => { try { if (simulationId) await openSimulationReport(); else if (isStrategyPage) await openStrategy(location.pathname.split("/").pop() || ""); else { exampleCode = (await api<{strategy: string}>("/api/example")).strategy; await loadStrategies(); } } catch (reason) { showError(errorMessage(reason)); } })();
 function setDetailTab(tab: DetailTab) { activeTab = tab; detail(); }
 const resultPageCopy: Record<string, [string, string]> = {trades:["交易明细","按日期快速查询撮合引擎产生的实际成交"],positions:["历史持仓","按交易日查看每日收盘后的证券持仓"],logs:["输出日志","策略日志、复权调整、标准输出及运行错误"]};
 function showResultPage(target: string) {
@@ -573,3 +575,65 @@ let resultResizeTimer: ReturnType<typeof setTimeout> | undefined;
 window.addEventListener("resize", () => { if (!isStrategyPage || !job) return; clearTimeout(resultResizeTimer); resultResizeTimer = setTimeout(()=>$("result-returns").hidden?render():renderReturnAnalysis(job?.result), 120); });
 
 export {};
+
+
+async function openSimulationReport() {
+  setWorktab("results");
+  const navigation = document.querySelector<HTMLElement>(".workbench-tabs")!;
+  const back = $<HTMLAnchorElement>("result-back-button");
+  back.textContent = "‹ 模拟盘列表"; back.href = "/simulations";
+  back.onclick = () => { location.assign("/simulations"); };
+  $<HTMLAnchorElement>("brand-home").onclick = () => { location.assign("/simulations"); };
+  const title = node("strong", "simulation-report-title", "模拟盘");
+  const form = node("form", "simulation-report-settings");
+  const mode = node("select"); mode.setAttribute("aria-label", "运行模式");
+  for(const [value,label] of [["manual","手工运行"],["auto","自动运行"]]) {
+    const option = node("option", "", label); option.value = value; mode.append(option);
+  }
+  const time = node("input"); time.type = "time"; time.setAttribute("aria-label", "自动运行时间（上海时间）");
+  const save = node("button", "secondary", "保存设置"); save.type = "submit";
+  const advance = node("button", "primary", "运行下一交易日"); advance.type = "button";
+  const cancel = node("button", "secondary", "取消运行"); cancel.type = "button"; cancel.hidden = true;
+  const status = node("span", "simulation-report-status");
+  form.append(mode,time,save,status,cancel,advance); navigation.append(title,form);
+  let editing = false, signature = "";
+  mode.onchange = () => { editing = true; time.disabled = mode.value !== "auto"; };
+  time.oninput = () => { editing = true; };
+  const action = async (suffix: string) => {
+    advance.disabled = true;
+    try { await api(`/api/simulations/${simulationId}/${suffix}`, {method:"POST"}); await refresh(); }
+    catch(reason) { showError(errorMessage(reason)); advance.disabled = false; }
+  };
+  advance.onclick = () => { void action("advance"); };
+  cancel.onclick = () => { void action("cancel"); };
+  form.onsubmit = async event => {
+    event.preventDefault(); save.disabled = true;
+    try { await api(`/api/simulations/${simulationId}`, {method:"PUT",body:JSON.stringify({run_mode:mode.value,scheduled_time:time.value})}); editing = false; showError(""); await refresh(); }
+    catch(reason) { showError(errorMessage(reason)); }
+    finally { save.disabled = false; }
+  };
+  async function refresh() {
+    clearTimeout(timer);
+    try {
+      const item = await api<Row>(`/api/simulations/${simulationId}`), config = item.config || {};
+      title.textContent = item.name; document.title = `${item.name} · QuantStone`;
+      if(!editing) { mode.value = item.run_mode; time.value = item.scheduled_time; time.disabled = mode.value !== "auto"; }
+      advance.disabled = item.status === "running"; cancel.hidden = item.status !== "running";
+      status.textContent = item.status === "running" ? "运行中" : item.status === "error" ? "运行失败" : "等待运行";
+      simulationStatus = status.textContent;
+      if(item.last_error) showError(item.last_error);
+      const nextSignature = `${item.updated_at}:${item.last_job_id}:${item.status}`;
+      if(signature !== nextSignature) {
+        signature = nextSignature;
+        job = {id:item.id,name:item.name,status:item.result?"completed":"waiting",source:config.source,
+          frequency:config.frequency,start:item.start_date,end:item.last_completed_date||item.start_date,
+          created_at:item.created_at,result:item.result||undefined,console:item.job?.console||"",
+          error_console:item.job?.error_console||"",error:item.last_error||""};
+        render();
+        $("status").textContent = status.textContent;
+      }
+      timer = setTimeout(refresh, item.status === "running" ? 1000 : 5000);
+    } catch(reason) { showError(errorMessage(reason)); timer = setTimeout(refresh,5000); }
+  }
+  await refresh();
+}

@@ -2,11 +2,12 @@ from contextlib import asynccontextmanager
 import ast
 from ipaddress import ip_address
 import os
+import re
 from pathlib import Path
 import socket
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, FileResponse, Response
+from fastapi.responses import JSONResponse, FileResponse, Response, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -112,7 +113,13 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
         return FileResponse(Path(__file__).parent / "static" / "strategy.html")
 
     @app.get("/simulations")
-    def simulation_page():
+    def simulation_page(id: str | None = None):
+        if id:
+            html = (Path(__file__).parent / "static" / "strategy.html").read_text()
+            html = html.replace('class="strategy-page"', 'class="strategy-page simulation-report"')
+            # Use the same report DOM and controller as backtests.
+            html = re.sub(r'<script type="module" src="/editor.js[^>]*></script>', '', html)
+            return HTMLResponse(html)
         return FileResponse(Path(__file__).parent / "static" / "simulations.html")
 
     @app.get("/api/strategies")
@@ -288,6 +295,23 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
             return request.app.state.simulations.get(identifier)
         except KeyError as exc:
             raise HTTPException(404, "模拟盘不存在") from exc
+
+    @app.get("/api/simulations/{identifier}/export.xlsx")
+    def export_simulation(identifier: str, request: Request):
+        try:
+            value = request.app.state.simulations.get(identifier)
+            config = value["config"]
+            content = export_workbook({
+                **value, "config": config, "start": value["start_date"],
+                "end": value["last_completed_date"] or value["start_date"],
+                "frequency": config["frequency"], "source": config["source"],
+            })
+        except KeyError as exc:
+            raise HTTPException(404, "模拟盘不存在") from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return Response(content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="simulation-{identifier}.xlsx"'})
 
     @app.put("/api/simulations/{identifier}")
     def update_simulation(identifier: str, value: SimulationUpdate, request: Request):

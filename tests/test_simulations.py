@@ -96,3 +96,18 @@ def test_fresh_simulation_starts_empty_period_on_selected_date(tmp_path):
     finally:
         manager.close()
         jobs.close()
+
+
+def test_recent_returns_rebases_and_keeps_missing_benchmark():
+    from quantstone_backtest.simulations import recent_returns
+    curve = [
+        {"date": "2026-11-02", "net_value": "2", "benchmark_net_value": "4"},
+        {"date": "2026-11-03", "net_value": "2.2", "benchmark_net_value": "4.2"},
+        {"date": "2026-11-04", "net_value": "2.4"},
+    ]
+    rows = recent_returns(curve, count=2)
+    assert abs(rows[0]["strategy"] - .1) < 1e-10
+    assert abs(rows[0]["benchmark"] - .05) < 1e-10
+    assert rows[-1]["benchmark"] is None
+    assert recent_returns([]) == []
+    assert recent_returns(curve[:1])[0]["strategy"] == 1
