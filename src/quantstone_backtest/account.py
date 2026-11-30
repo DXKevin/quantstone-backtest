@@ -53,6 +53,11 @@ class Account:
 
     def reserve(self, order: Order):
         if order.side == "buy":
+            if order.sizing == "cash_budget":
+                if order.cash_budget > self.available_cash:
+                    raise ValueError("可用资金不足")
+                self.reservations[order.id] = order.cash_budget
+                return
             if order.sizing == "all_cash":
                 self.reservations[order.id] = self.available_cash
                 return

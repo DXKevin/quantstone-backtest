@@ -64,6 +64,7 @@ class Bar:
     upper_limit: Decimal | None = None
     lower_limit: Decimal | None = None
     adjustment_ratio: Decimal = Decimal("1")
+    vwap: Decimal | None = None  # daily amount / volume; visible only after close
 
     def __post_init__(self):
         if self.start.tzinfo is None or self.end.tzinfo is None or self.start >= self.end:
@@ -74,7 +75,7 @@ class Bar:
             raise ValueError("仅支持 1d/1m")
         for name in ("open", "high", "low", "close"):
             object.__setattr__(self, name, decimal(getattr(self, name)))
-        for name in ("upper_limit", "lower_limit"):
+        for name in ("upper_limit", "lower_limit", "vwap"):
             if getattr(self, name) is not None:
                 object.__setattr__(self, name, decimal(getattr(self, name)))
         object.__setattr__(self, "adjustment_ratio", decimal(self.adjustment_ratio))
@@ -84,6 +85,8 @@ class Bar:
             raise ValueError("非法 OHLC 价格")
         if self.volume < 0:
             raise ValueError("成交量不能为负数")
+        if self.vwap is not None and self.vwap <= ZERO:
+            raise ValueError("全天均价必须大于零")
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,7 @@ class Order:
     updated_at: datetime | None = None
     sizing: str = "fixed"
     price_type: str = "open"
+    cash_budget: Decimal | None = None
 
 
 @dataclass(frozen=True)

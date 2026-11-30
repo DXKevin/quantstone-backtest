@@ -10,7 +10,6 @@ def init(context):
                      sell_tax_rate=0.0005, transfer_rate=0.00001)
     context.state.ordered = False
 
-
 def after_trading(context):
     # 盘后读取当天已完成日线，生成选股结果和次日开盘委托。
     if context.state.ordered:
@@ -28,6 +27,7 @@ def after_trading(context):
 | --- | --- |
 | `init(context)` | 整个回测执行一次；可读取预热历史 |
 | `before_trading(context)` | 每个交易日 09:00 执行，先完成可卖数量结转 |
+| `before_open(context)` | 每个交易日 09:25 执行，可使用截至该时点的竞价因子；当日日线尚未完成 |
 | `handle_bar(context)` | 日线于15:00调用；分钟按09:31–11:30、13:01–15:00调用；无预加载股票也会触发 |
 | `after_trading(context)` | 每个交易日 15:01 执行 |
 | `on_finish(context)` | 所有交易日结束、剩余订单到期后执行，禁止再下单 |
@@ -62,6 +62,8 @@ def after_trading(context):
 首版按需加载以单股票、完整任务区间为缓存单位；策略只能查询模拟时点已完成的部分。回测框架不限制加载股票数量、分钟线数量或区间与股票数的乘积；实际能力取决于数据服务和运行环境。真实数据缺失会明确失败。全市场选股数据接口尚未提供。
 
 `context.cancel(order_id)` 返回是否撤销成功；终态订单返回 False。`context.orders()` 返回订单列表副本。
+
+`context.order_value(symbol, value, price="open")` 按含费现金预算买入。在提交时冻结预算，下一次开盘按实际价计算100股整手数量；不使用其他订单的冻结资金。预算不足一手会拒单。
 
 `context.portfolio` 是字典快照，含 initial_cash/cash/available_cash/frozen_cash/market_value/equity/net_value/realized_pnl/unrealized_pnl/total_pnl/total_fees/positions。内部金额是 Decimal，API 导出时为字符串，避免隐式浮点误差。
 

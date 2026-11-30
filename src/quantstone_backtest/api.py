@@ -188,9 +188,9 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
         callbacks = [
             node.name for node in tree.body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name in {"init", "before_trading", "handle_bar", "after_trading", "on_order", "on_trade", "on_finish"}
+            and node.name in {"init", "before_trading", "before_open", "handle_bar", "after_trading", "on_order", "on_trade", "on_finish"}
         ]
-        if not any(name in callbacks for name in ("before_trading", "handle_bar", "after_trading")):
+        if not any(name in callbacks for name in ("before_trading", "before_open", "handle_bar", "after_trading")):
             raise HTTPException(422, "策略至少需要定义一个盘前、行情或盘后回调")
         return {"status": "ok", "message": "编译通过", "callbacks": callbacks}
 

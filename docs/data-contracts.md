@@ -5,6 +5,7 @@
 | 数据集 | 用途 | 适配规则 |
 | --- | --- | --- |
 | `tushare.cn.stock.daily` | 日线、分钟策略日线窗口 | 未复权价格；`vol` 手转股；09:30 开始、15:00 结束 |
+| 同上 `amount/vol` | 全天成交均价 | `amount` 千元、`vol` 手，均价=`amount * 10 / vol`；只有完成日线可对策略可见，零量或缺失额不构造均价 |
 | `tb_sbkj2077.cn.stock.minute_1m` | 分钟回放 | `volume` 手转股，`bar_time` HHMMSS 按显式标签配置解释 |
 | `tushare.cn.stock.trade_cal` | 交易日调度 | 快照整表读取，过滤 SSE，再本地按区间与 is_open 过滤 |
 | `tushare.cn.stock.stk_limit` | 撮合涨跌停约束 | 按股票和日期匹配，缺失时失败 |

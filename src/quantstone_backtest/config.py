@@ -39,7 +39,7 @@ class RunConfig(BaseModel):
         import re
         result = list(dict.fromkeys(s.strip().upper() for s in symbols))
         for s in result:
-            if not re.fullmatch(r"(?:(?:000|001|002|003|300|301)\d{3}\.SZ|(?:600|601|603|605)\d{3}\.SH)", s):
+            if not re.fullmatch(r"(?:(?:000|001|002|003|300|301|302)\d{3}\.SZ|(?:600|601|603|605)\d{3}\.SH)", s):
                 raise ValueError(f"首版支持沪深主板及创业板股票，暂不支持此代码：{s}")
         return result
 

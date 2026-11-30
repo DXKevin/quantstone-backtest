@@ -118,6 +118,9 @@ def test_compile_strategy_without_creating_report(tmp_path):
         assert response.status_code == 200
         assert response.json()['message'] == '编译通过'
         assert 'after_trading' in response.json()['callbacks']
+        auction = c.post('/api/strategies/compile', json={'strategy': 'def before_open(context):\n    pass'}, headers=HEADERS)
+        assert auction.status_code == 200
+        assert auction.json()['callbacks'] == ['before_open']
         assert c.get('/api/runs').json() == []
         broken = c.post('/api/strategies/compile', json={'strategy': 'def broken('}, headers=HEADERS)
         assert broken.status_code == 422

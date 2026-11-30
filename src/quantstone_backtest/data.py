@@ -50,9 +50,14 @@ def row_bar(row, frequency, limits=None, minute_label="start", adjustment_ratio=
     if volume is None:
         raise ValueError("行情成交量为空")
     limit = (limits or {}).get((row["ts_code"], day), {})
+    vwap = None
+    if frequency == "1d" and decimal(volume) > 0 and row.get("amount") is not None:
+        # Tushare daily: amount in thousand yuan, vol in hundred shares.
+        if decimal(row["amount"]) > 0:
+            vwap = decimal(row["amount"]) * 10 / decimal(volume)
     return Bar(row["ts_code"], start, end, *(decimal(row[k]) for k in ("open", "high", "low", "close")),
                int(decimal(volume) * 100), frequency, limit.get("up_limit"), limit.get("down_limit"),
-               adjustment_ratio)
+               adjustment_ratio, vwap)
 
 
 def demo_data(start, end, symbols, frequency):

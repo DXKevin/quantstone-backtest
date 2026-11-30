@@ -99,6 +99,17 @@ class Context:
     def cancel(self, order_id):
         return self._engine.exchange.cancel(order_id, self.now)
 
+    def order_value(self, symbol, value, *, price="open"):
+        """Buy whole lots within a fixed cash budget (fees included)."""
+        if self._engine.finishing:
+            raise ValueError("回测结束阶段不能下单")
+        if price != "open":
+            raise ValueError("预算买入仅支持 open")
+        symbol = self._engine.ensure_symbol(symbol)
+        return self._engine.exchange.submit_value(
+            symbol, value, self.now, self._engine.last_prices.get(symbol),
+        )
+
     def orders(self):
         return deepcopy(list(self._engine.exchange.orders.values()))
 
@@ -271,15 +282,23 @@ class Engine:
             self.account.new_session()
             self.callback("before_trading")
             self.reports()
+            self.now = datetime.combine(session, time(9, 25), SHANGHAI)
+            self.callback("before_open")
+            self.reports()
             for timestamp, event in sorted(events[session].items()):
                 self.now = timestamp
                 closed = {}
+                daily_closed = {bar.symbol: bar for bar in event["close"] if bar.frequency == "1d"}
+                # Execute pre-open full-day plans before revealing completed bars.
+                self.exchange.match(daily_closed, timestamp, price_type="vwap")
+                self.account.mark({s: b.close for s, b in daily_closed.items()})
                 # Publish all completed frequencies before calling the driving callback.
                 for bar in event["close"]:
                     self.history[(bar.frequency, bar.symbol)].append(bar)
                     self.last_prices[bar.symbol] = bar.close
                     if bar.frequency == self.frequency:
                         closed[bar.symbol] = bar
+                self.reports()
                 if closed or timestamp in self.clock_closes:
                     self.account.mark({s: b.close for s, b in closed.items()})
                     if self.legacy_handle_bar:
@@ -370,7 +389,7 @@ def load_strategy(source: str):
         raise ValueError("策略文件过大")
     namespace = {"__name__": "quantstone_strategy"}
     exec(compile(source, "strategy.py", "exec"), namespace)
-    names = ("init", "before_trading", "handle_bar", "after_trading", "on_order", "on_trade", "on_finish")
-    if not any(callable(namespace.get(n)) for n in ("before_trading", "handle_bar", "after_trading")):
+    names = ("init", "before_trading", "before_open", "handle_bar", "after_trading", "on_order", "on_trade", "on_finish")
+    if not any(callable(namespace.get(n)) for n in ("before_trading", "before_open", "handle_bar", "after_trading")):
         raise ValueError("策略至少需要定义一个盘前、行情或盘后回调")
     return SimpleNamespace(_namespace=namespace, **{n: namespace[n] for n in names if callable(namespace.get(n))})

@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 
 NAMECHANGE = "tushare.cn.stock.namechange"
+SYMBOL_IN_MESSAGE = re.compile(r"(?<![\w.])(\d{6}\.(?:SH|SZ))(?![\w.])")
 
 
 def as_date(value) -> date:
@@ -46,15 +47,15 @@ class SecurityNameResolver:
         for entry in result.get("logs", ()):
             day = entry.get("time", fallback)
             message = str(entry.get("message", ""))
-            for symbol in self.history:
+            def replace_symbol(match):
+                symbol = match.group(1)
                 name = self.name(symbol, day)
-                if name:
-                    message = re.sub(
-                        rf"(?<![\w.]){re.escape(symbol)}(?![\w.]|\s+{re.escape(name)})",
-                        f"{symbol} {name}",
-                        message,
-                    )
-            entry["message"] = message
+                if name and not message[match.end():].lstrip().startswith(name):
+                    return f"{symbol} {name}"
+                return symbol
+            # Scan the codes actually present, rather than compiling one regex
+            # per loaded stock per log line (quadratic for a rotating universe).
+            entry["message"] = SYMBOL_IN_MESSAGE.sub(replace_symbol, message)
         return result
 
     def _enrich_row(self, row: dict, when) -> None:

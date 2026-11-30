@@ -27,8 +27,10 @@ class MatchingEngine:
         price = decimal(limit_price) if limit_price is not None else None
         if price is not None and price <= ZERO:
             raise ValueError("限价必须大于零")
-        if price_type != "open":
-            raise ValueError("首版委托价格类型仅支持 open")
+        if price_type not in ("open", "vwap"):
+            raise ValueError("委托价格类型仅支持 open 或 vwap")
+        if price_type == "vwap" and (side != "sell" or price is not None):
+            raise ValueError("vwap 仅支持无附加限价的全天均价卖出")
         reference = decimal(reference_price) if reference_price is not None else price
         order = Order(
             f"O{len(self.orders) + 1:06d}", symbol, side, quantity, timestamp,
@@ -56,8 +58,6 @@ class MatchingEngine:
 
     def submit_all(self, symbol, side, timestamp, reference_price, *, price_type="open") -> str:
         """Submit an order whose buy size is resolved from cash at the actual opening price."""
-        if price_type != "open":
-            raise ValueError("首版委托价格类型仅支持 open")
         if side == "sell":
             position = self.account.positions.get(symbol)
             quantity = display_shares(position.available) if position else 0
@@ -69,6 +69,8 @@ class MatchingEngine:
             )
         if side != "buy":
             raise ValueError("side 必须是 buy 或 sell")
+        if price_type != "open":
+            raise ValueError("买入价格类型仅支持 open")
         reference = decimal(reference_price) if reference_price is not None else None
         order = Order(
             f"O{len(self.orders) + 1:06d}", symbol, side, 0, timestamp,
@@ -90,8 +92,30 @@ class MatchingEngine:
         self.reports.append(("order", replace(order)))
         return order.id
 
+    def submit_value(self, symbol, value, timestamp, reference_price):
+        """Reserve a cash budget, including fees; size at the actual next open."""
+        budget = money(value)
+        if budget <= ZERO:
+            raise ValueError("买入预算必须大于零")
+        order = Order(f"O{len(self.orders) + 1:06d}", symbol, "buy", 0, timestamp,
+                      decimal(reference_price or ZERO), sizing="cash_budget", cash_budget=budget)
+        self.orders[order.id] = order
+        try:
+            if len(self.orders) > 100_000:
+                raise ValueError("单次回测订单超过上限")
+            if order.reference_price <= ZERO:
+                raise ValueError("无已知参考价，请先等待行情")
+            self.account.reserve(order)
+        except ValueError as exc:
+            order.status, order.reason = "rejected", str(exc)
+        order.updated_at = timestamp
+        self.reports.append(("order", replace(order)))
+        return order.id
+
     def _all_cash_quantity(self, order, price):
         usable = self.account.available_cash + self.account.reservations.get(order.id, ZERO)
+        if order.cash_budget is not None:
+            usable = min(usable, order.cash_budget)
         lots = int(usable / (price * 100))
         while lots > 0:
             quantity = lots * 100
@@ -122,13 +146,21 @@ class MatchingEngine:
         order.status, order.reason, order.updated_at = status, reason, timestamp
         self.reports.append(("order", replace(order)))
 
-    def match(self, bars: dict[str, Bar], timestamp):
+    def match(self, bars: dict[str, Bar], timestamp, *, price_type="open"):
         # Snapshot before executing any order. Strategy callbacks cannot join this open.
-        eligible = [o for o in self.orders.values() if o.status == "accepted" and o.symbol in bars]
-        self.account.mark({s: b.open for s, b in bars.items()})
+        eligible = [o for o in self.orders.values() if o.status == "accepted" and o.symbol in bars
+                    and o.price_type == price_type
+                    and (price_type == "open" or o.created_at < bars[o.symbol].start)]
+        if price_type == "open":
+            self.account.mark({s: b.open for s, b in bars.items()})
         for order in eligible:
             bar = bars[order.symbol]
-            price = bar.open
+            if price_type == "vwap" and (bar.frequency != "1d" or timestamp != bar.end):
+                continue
+            price = bar.open if price_type == "open" else bar.vwap
+            if price is None or (price_type == "vwap" and bar.volume <= 0):
+                self._finish(order, "rejected", "缺少有效全天成交均价或成交量", timestamp)
+                continue
             if order.limit_price is not None:
                 if order.side == "buy" and price > order.limit_price:
                     continue
@@ -139,7 +171,7 @@ class MatchingEngine:
                 continue
             if order.side == "sell" and bar.lower_limit is not None and price <= bar.lower_limit:
                 continue
-            if order.sizing == "all_cash":
+            if order.sizing in ("all_cash", "cash_budget"):
                 order.quantity = self._all_cash_quantity(order, price)
                 if order.quantity == 0:
                     self._finish(order, "rejected", "可用资金不足以买入一手", timestamp)

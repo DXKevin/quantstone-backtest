@@ -31,3 +31,24 @@ def test_returns_none_outside_name_interval():
     ])
     assert resolver.name("000001.SZ", "2012-08-01") is None
     assert resolver.name("000001.SZ", "2012-08-02") == "平安银行"
+
+
+def test_log_enrichment_scans_only_present_codes_and_is_idempotent(monkeypatch):
+    resolver = SecurityNameResolver([
+        {"ts_code": f"{i:06d}.SZ", "name": f"股票{i}", "start_date": "2020-01-01"}
+        for i in range(1000)
+    ])
+    lookups = []
+    original = resolver.name
+    def name(symbol, day):
+        lookups.append(symbol)
+        return original(symbol, day)
+    monkeypatch.setattr(resolver, "name", name)
+    result = {"logs": [{"time": "2026-01-05T09:25:00+08:00",
+                        "message": "选股：000001.SZ、000002.SZ 股票2；未知 999999.SZ；不匹配 X000003.SZ"}]}
+    resolver.enrich(result, "2026-01-05")
+    assert result["logs"][0]["message"] == "选股：000001.SZ 股票1、000002.SZ 股票2；未知 999999.SZ；不匹配 X000003.SZ"
+    assert lookups == ["000001.SZ", "000002.SZ", "999999.SZ"]
+    previous = result["logs"][0]["message"]
+    resolver.enrich(result, "2026-01-05")
+    assert result["logs"][0]["message"] == previous

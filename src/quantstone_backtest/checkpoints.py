@@ -20,7 +20,7 @@ def identity(config):
     })
     code = b"".join((Path(__file__).parent / name).read_bytes() for name in (
         "engine.py", "account.py", "matching.py", "models.py", "checkpoints.py",
-        "data.py", "demand_data.py", "config.py",
+        "data.py", "demand_data.py", "config.py", "security_names.py",
     ))
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode() + code + sys.version.encode()).hexdigest()
 
