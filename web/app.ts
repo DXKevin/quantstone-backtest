@@ -593,19 +593,21 @@ async function openSimulationReport() {
   const time = node("input"); time.type = "time"; time.setAttribute("aria-label", "自动运行时间（上海时间）");
   const save = node("button", "secondary", "保存设置"); save.type = "submit";
   const advance = node("button", "primary", "运行下一交易日"); advance.type = "button";
+  const catchup = node("button", "primary", "补跑至最新"); catchup.type = "button";
   const cancel = node("button", "secondary", "取消运行"); cancel.type = "button"; cancel.hidden = true;
   const status = node("span", "simulation-report-status");
-  form.append(mode,time,save,status,cancel,advance); navigation.append(title,form);
+  form.append(mode,time,save,status,cancel,advance,catchup); navigation.append(title,form);
   let editing = false, signature = "";
   mode.onchange = () => { editing = true; time.disabled = mode.value !== "auto"; };
   time.oninput = () => { editing = true; };
   const action = async (suffix: string) => {
-    advance.disabled = true;
+    advance.disabled = catchup.disabled = true;
     try { await api(`/api/simulations/${simulationId}/${suffix}`, {method:"POST"}); await refresh(); }
-    catch(reason) { showError(errorMessage(reason)); advance.disabled = false; }
+    catch(reason) { showError(errorMessage(reason)); advance.disabled = catchup.disabled = false; }
   };
   advance.onclick = () => { void action("advance"); };
   cancel.onclick = () => { void action("cancel"); };
+  catchup.onclick = () => { void action("catch-up"); };
   form.onsubmit = async event => {
     event.preventDefault(); save.disabled = true;
     try { await api(`/api/simulations/${simulationId}`, {method:"PUT",body:JSON.stringify({run_mode:mode.value,scheduled_time:time.value})}); editing = false; showError(""); await refresh(); }
@@ -618,10 +620,14 @@ async function openSimulationReport() {
       const item = await api<Row>(`/api/simulations/${simulationId}`), config = item.config || {};
       title.textContent = item.name; document.title = `${item.name} · QuantStone`;
       if(!editing) { mode.value = item.run_mode; time.value = item.scheduled_time; time.disabled = mode.value !== "auto"; }
-      advance.disabled = item.status === "running"; cancel.hidden = item.status !== "running";
+      const busy = item.status === "running" || !!item.catchup_active;
+      advance.disabled = catchup.disabled = busy; cancel.hidden = !busy;
       status.textContent = item.status === "running" ? "运行中" : item.status === "error" ? "运行失败" : "等待运行";
+      if(item.catchup_active) status.textContent = `补跑中 · 已完成 ${item.run_count - item.catchup_start_count} 日 · 至 ${item.last_completed_date || "尚未开始"}`;
+      else if(item.catchup_state === "completed") status.textContent = `补跑完成 · 数据截至 ${item.last_completed_date || "—"}`;
+      else if(item.catchup_state === "cancelled") status.textContent = "已取消";
       simulationStatus = status.textContent;
-      if(item.last_error) showError(item.last_error);
+      showError(item.last_error || "");
       const nextSignature = `${item.updated_at}:${item.last_job_id}:${item.status}`;
       if(signature !== nextSignature) {
         signature = nextSignature;
@@ -632,7 +638,7 @@ async function openSimulationReport() {
         render();
         $("status").textContent = status.textContent;
       }
-      timer = setTimeout(refresh, item.status === "running" ? 1000 : 5000);
+      timer = setTimeout(refresh, busy ? 1000 : 5000);
     } catch(reason) { showError(errorMessage(reason)); timer = setTimeout(refresh,5000); }
   }
   await refresh();

@@ -111,3 +111,129 @@ def test_recent_returns_rebases_and_keeps_missing_benchmark():
     assert rows[-1]["benchmark"] is None
     assert recent_returns([]) == []
     assert recent_returns(curve[:1])[0]["strategy"] == 1
+
+
+def test_catchup_skips_weekend_and_preserves_single_report(tmp_path):
+    jobs = JobManager(tmp_path / "runs")
+    manager = SimulationManager(tmp_path / "simulations", jobs, data_source="demo",
+                                scheduler=False, clock=lambda: datetime(2026, 11, 8, 19, tzinfo=SHANGHAI))
+    try:
+        item = manager.create(source_run(), SimulationCreate(source_run_id="b"*32, name="补跑"))
+        manager.catch_up(item["id"])
+        for _ in range(3):  # Thursday, Friday, then weekend-only probe.
+            manager.tick()
+            value = wait_simulation(manager, item["id"])
+        assert value["catchup_state"] == "completed"
+        assert not value["catchup_active"]
+        assert value["last_completed_date"] == "2026-11-06"
+        assert value["run_count"] == 2
+        assert value["result"]["equity_curve"][-1]["date"] == "2026-11-06"
+        assert jobs.list() == []
+    finally:
+        manager.close()
+        jobs.close()
+
+
+def test_catchup_cancel_pending_and_before_close(tmp_path):
+    jobs = JobManager(tmp_path / "runs")
+    manager = SimulationManager(tmp_path / "simulations", jobs, data_source="demo",
+                                scheduler=False, clock=lambda: datetime(2026, 11, 5, 14, tzinfo=SHANGHAI))
+    try:
+        item = manager.create(source_run(), SimulationCreate(source_run_id="b"*32, name="补跑"))
+        import pytest
+        with pytest.raises(RuntimeError, match="当前可运行"):
+            manager.catch_up(item["id"])
+        manager.clock = lambda: datetime(2026, 11, 6, 19, tzinfo=SHANGHAI)
+        manager.catch_up(item["id"])
+        value = manager.cancel(item["id"])
+        manager.tick()
+        assert not value["catchup_active"]
+        assert value["catchup_state"] == "cancelled"
+        assert manager.get(item["id"])["run_count"] == 0
+    finally:
+        manager.close()
+        jobs.close()
+
+
+def test_catchup_failure_preserves_last_success_and_stops(tmp_path):
+    jobs = JobManager(tmp_path / "runs")
+    manager = SimulationManager(tmp_path / "simulations", jobs, data_source="demo",
+                                scheduler=False, clock=lambda: datetime(2026, 11, 9, 19, tzinfo=SHANGHAI))
+    try:
+        source = source_run()
+        source["config"]["strategy"] = 'def handle_bar(ctx):\n    raise ValueError("数据尚未更新")'
+        item = manager.create(source, SimulationCreate(source_run_id="b"*32, name="失败"))
+        manager.catch_up(item["id"])
+        manager.tick()
+        value = wait_simulation(manager, item["id"])
+        assert not value["catchup_active"]
+        assert value["status"] == "error"
+        assert "数据尚未更新" in value["last_error"]
+        assert value["last_completed_date"] == "2026-11-04"
+        manager.tick()
+        assert manager.get(item["id"])["last_job_id"] == value["last_job_id"]
+    finally:
+        manager.close()
+        jobs.close()
+
+
+def test_catchup_running_cancel_does_not_restart(tmp_path):
+    jobs = JobManager(tmp_path / "runs")
+    manager = SimulationManager(tmp_path / "simulations", jobs, data_source="demo",
+                                scheduler=False, clock=lambda: datetime(2026, 11, 9, 19, tzinfo=SHANGHAI))
+    try:
+        source = source_run()
+        source["config"]["strategy"] = "def handle_bar(ctx):\n    while True: pass"
+        item = manager.create(source, SimulationCreate(source_run_id="b"*32, name="取消"))
+        manager.catch_up(item["id"])
+        manager.tick()
+        job_id = manager.get(item["id"])["last_job_id"]
+        value = manager.cancel(item["id"])
+        manager.tick()
+        assert value["status"] == "idle"
+        assert value["catchup_state"] == "cancelled"
+        assert jobs.get(job_id)["status"] == "cancelled"
+        assert manager.get(item["id"])["last_job_id"] == job_id
+        assert value["last_completed_date"] == "2026-11-04"
+    finally:
+        manager.close()
+        jobs.close()
+
+
+def test_catchup_waits_for_worker_then_resumes(tmp_path, monkeypatch):
+    jobs = JobManager(tmp_path / "runs")
+    manager = SimulationManager(tmp_path / "simulations", jobs, data_source="demo",
+                                scheduler=False, clock=lambda: datetime(2026, 11, 5, 19, tzinfo=SHANGHAI))
+    try:
+        item = manager.create(source_run(), SimulationCreate(source_run_id="b"*32, name="排队"))
+        manager.catch_up(item["id"])
+        submit = jobs.submit
+        def busy(*args, **kwargs):
+            raise RuntimeError("运行中的任务已达上限")
+        monkeypatch.setattr(jobs, "submit", busy)
+        manager.tick()
+        assert manager.get(item["id"])["catchup_active"]
+        monkeypatch.setattr(jobs, "submit", submit)
+        manager.tick()
+        value = wait_simulation(manager, item["id"])
+        assert value["catchup_state"] == "completed"
+        assert value["run_count"] == 1
+    finally:
+        manager.close()
+        jobs.close()
+
+
+def test_simulation_missing_target_data_is_not_accepted(monkeypatch):
+    from types import SimpleNamespace
+    import pytest
+    from quantstone_backtest.demand_data import DemandData
+    config = RunConfig(strategy=EXAMPLE, source="sdk", start="2026-11-02",
+                       end="2026-11-05", simulation_id="a"*32)
+    monkeypatch.setattr(DemandData, "_read", lambda self, symbols: SimpleNamespace(bars=[], metadata={}))
+    data = DemandData(config)
+    with pytest.raises(ValueError, match="缺少当日行情"):
+        data.load("000001.SZ")
+    data.client = SimpleNamespace(read=lambda *args, **kwargs: SimpleNamespace(
+        to_pylist=lambda: [{"trade_date": "2026-11-04", "close": 100}]))
+    with pytest.raises(ValueError, match="尚未更新"):
+        data.load_benchmark("000300.SH")

@@ -23,6 +23,10 @@ class DemandData:
             return self.cache[symbol]
         c = self.config
         bundle = self._read([symbol])
+        if c.simulation_id and c.source == "sdk":
+            target_bars = [bar for bar in bundle.bars if bar.start.date() == c.end and bar.frequency == c.frequency]
+            if not target_bars:
+                raise ValueError(f"{symbol} {c.end} 缺少当日行情，无法确认停牌或数据未更新，模拟盘暂停推进")
         self.cache[symbol] = bundle.bars
         skipped = self.bundle.metadata.get("skipped_0930_rows", 0) + bundle.metadata.get("skipped_0930_rows", 0)
         self.bundle.metadata.update(bundle.metadata)
@@ -46,6 +50,8 @@ class DemandData:
             ({"date": str(row["trade_date"]), "close": str(row["close"])} for row in rows if row.get("close") is not None),
             key=lambda row: row["date"],
         )
+        if c.simulation_id and not any(row["date"] == str(c.end) for row in result):
+            raise ValueError(f"基准指数 {symbol} {c.end} 日线尚未更新，模拟盘暂停推进")
         if not result:
             raise ValueError(f"基准指数 {symbol} 在回测区间内没有日线数据")
         self.bundle.metadata.setdefault("datasets", []).append(INDEX_DAILY)

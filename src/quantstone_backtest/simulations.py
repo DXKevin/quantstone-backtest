@@ -154,7 +154,11 @@ class SimulationManager:
         }
         if job["status"] == "completed":
             curve = job["result"].get("equity_curve") or []
-            if not curve:
+            if job["result"].get("simulation_no_session"):
+                record.update(status="idle", last_error=None,
+                              catchup_state="completed" if record.get("catchup_active") else None,
+                              catchup_active=False)
+            elif not curve:
                 execution["status"] = "failed"
                 execution["error"] = "增量运行没有生成交易日结果"
                 record.update(status="error", last_error=execution["error"])
@@ -168,6 +172,10 @@ class SimulationManager:
                 )
         else:
             record.update(status="error", last_error=job.get("error") or "模拟盘运行失败")
+        if record["status"] == "error":
+            record.update(catchup_active=False, catchup_state="stopped", last_auto_attempt_at=self.clock().isoformat())
+        elif record.get("catchup_active") and record.get("last_completed_date", "") >= record["catchup_target"]:
+            record.update(catchup_active=False, catchup_state="completed")
         executions.append(execution)
         write_json(executions_path, executions)
         record["updated_at"] = timestamp()
@@ -201,19 +209,22 @@ class SimulationManager:
             self._write(record)
             return self.get(identifier)
 
-    def advance(self, identifier: str, *, automatic=False) -> dict:
+    def advance(self, identifier: str, *, automatic=False, catchup=False) -> dict:
         with self.lock:
             record = self._reconcile(self._read(identifier))
-            if record["status"] == "running":
+            if record["status"] == "running" or (record.get("catchup_active") and not catchup):
                 raise RuntimeError("模拟盘正在运行")
-            today = self.clock().date()
+            now = self.clock()
+            today = now.date() if now.time() >= time(15) else now.date() - timedelta(days=1)
+            if catchup:
+                today = min(today, date.fromisoformat(record["catchup_target"]))
             if record.get("last_completed_date"):
                 next_after = date.fromisoformat(record["last_completed_date"])
             else:
                 next_after = date.fromisoformat(record["start_date"]) - timedelta(days=1)
             if next_after >= today:
                 raise RuntimeError("尚无新的交易日可以运行")
-            probe_end = min(today, next_after + timedelta(days=31))
+            probe_end = today
             base = read_json(self.path(identifier) / "config.json")
             config = RunConfig.model_validate({
                 **base, "source": self.data_source, "end": probe_end,
@@ -224,36 +235,77 @@ class SimulationManager:
                 status="running", last_job_id=job["id"], last_error=None,
                 updated_at=timestamp(),
             )
+            if not catchup:
+                record["catchup_state"] = None
             if automatic:
                 record["last_auto_attempt_at"] = self.clock().isoformat()
             self._write(record)
             return self.get(identifier)
 
-    def cancel(self, identifier: str) -> dict:
+    def catch_up(self, identifier: str) -> dict:
         with self.lock:
-            record = self._read(identifier)
-            if record.get("last_job_id"):
-                self.jobs.cancel(record["last_job_id"])
+            record = self._reconcile(self._read(identifier))
+            if record["status"] == "running" or record.get("catchup_active"):
+                raise RuntimeError("模拟盘正在运行")
+            now = self.clock()
+            target = now.date() if now.time() >= time(15) else now.date() - timedelta(days=1)
+            cursor = record.get("last_completed_date") or str(date.fromisoformat(record["start_date"]) - timedelta(days=1))
+            if cursor >= str(target):
+                raise RuntimeError("已推进至当前可运行日期")
+            record.update(catchup_active=True, catchup_state="running", catchup_target=str(target),
+                          catchup_start_count=record.get("run_count", 0), last_error=None,
+                          updated_at=timestamp())
+            self._write(record)
+            # The scheduler submits one job at a time, also when the worker pool is busy.
             return self.get(identifier)
 
-    def _schedule_loop(self):
-        while not self.stop_event.wait(10):
-            try:
-                now = self.clock()
-                for record in self.list():
-                    if record["run_mode"] != "auto" or record["status"] == "running":
-                        continue
-                    if now.time() < time.fromisoformat(record["scheduled_time"]):
-                        continue
-                    attempted = record.get("last_auto_attempt_at")
-                    if attempted and now - datetime.fromisoformat(attempted) < timedelta(minutes=15):
-                        continue
+    def cancel(self, identifier: str) -> dict:
+        with self.lock:
+            record = self._reconcile(self._read(identifier))
+            record.update(catchup_active=False, catchup_state="cancelled",
+                          last_auto_attempt_at=self.clock().isoformat(), updated_at=timestamp())
+            self._write(record)
+            if record["status"] == "running" and record.get("last_job_id"):
+                self.jobs.cancel(record["last_job_id"])
+            self.get(identifier)
+            record = self._read(identifier)
+            record.update(status="idle", last_error=None, catchup_state="cancelled")
+            self._write(record)
+            return self.get(identifier)
+
+    def tick(self):
+        with self.lock:
+            now = self.clock()
+            for item in self.root.iterdir():
+                if not item.is_dir() or not (item / "simulation.json").is_file():
+                    continue
+                record = self._reconcile(self._read(item.name))
+                if record["status"] == "running":
+                    continue
+                if record.get("catchup_active"):
                     try:
-                        self.advance(record["id"], automatic=True)
+                        self.advance(record["id"], catchup=True)
                     except RuntimeError:
-                        record = self._read(record["id"])
-                        record["last_auto_attempt_at"] = now.isoformat()
-                        self._write(record)
+                        # A full worker pool is temporary; retain the pending request.
+                        continue
+                    continue
+                if record["run_mode"] != "auto" or now.time() < time.fromisoformat(record["scheduled_time"]):
+                    continue
+                attempted = record.get("last_auto_attempt_at")
+                if attempted and now - datetime.fromisoformat(attempted) < timedelta(minutes=15):
+                    continue
+                try:
+                    self.advance(record["id"], automatic=True)
+                except RuntimeError:
+                    pass
+                record = self._read(record["id"])
+                record["last_auto_attempt_at"] = now.isoformat()
+                self._write(record)
+
+    def _schedule_loop(self):
+        while not self.stop_event.wait(1):
+            try:
+                self.tick()
             except Exception:
                 # Scheduler failures must not stop the API; the next cycle retries.
                 continue

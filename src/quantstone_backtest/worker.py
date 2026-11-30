@@ -1,13 +1,14 @@
 """One trusted strategy per disposable process; never run inside the web server."""
 import argparse
 import contextlib
+from datetime import timedelta
 import os
 import time
 import traceback
 from pathlib import Path
 
 from .config import RunConfig
-from .data import demo_data, sdk_data
+from .data import CALENDAR, as_date
 from .demand_data import DemandData
 from .engine import Engine, load_strategy
 from .models import FeeModel
@@ -54,16 +55,22 @@ def run(directory: Path):
         except ImportError as exc:
             raise RuntimeError("请安装 quantstone-data/sdk/python 后使用真实数据") from exc
         client = QuantStoneClient(os.environ.get("QUANTSTONE_API_URL", "http://127.0.0.1:8000/api/v1"), timeout=120)
-    data = DemandData(config, client)
     if config.simulation_next_after is not None:
-        next_sessions = [day for day in data.bundle.sessions if day > config.simulation_next_after]
+        first = config.simulation_next_after + timedelta(days=1)
+        if client is None:
+            days = [first + timedelta(days=i) for i in range((config.end - first).days + 1)]
+            next_sessions = [day for day in days if day.weekday() < 5]
+        else:
+            calendar = client.read(CALENDAR, exchange="SSE").to_pylist()
+            if not calendar or max(as_date(row["cal_date"]) for row in calendar) < config.end:
+                raise RuntimeError("交易日历尚未覆盖补跑截止日期")
+            next_sessions = [as_date(row["cal_date"]) for row in calendar
+                             if row["is_open"] == 1 and first <= as_date(row["cal_date"]) <= config.end]
         if not next_sessions:
-            raise RuntimeError(
-                f"{config.simulation_next_after} 之后尚无已发布的下一交易日数据"
-            )
-        target = min(next_sessions)
-        config = config.model_copy(update={"end": target, "simulation_next_after": None})
-        data = DemandData(config, client)
+            write_json(directory / "result.json", {"simulation_no_session": True})
+            return
+        config = config.model_copy(update={"end": min(next_sessions), "simulation_next_after": None})
+    data = DemandData(config, client)
     bundle = data.bundle
     initial_bars = [bar for symbol in config.symbols for bar in data.load(symbol)]
     strategy = load_strategy(config.strategy)

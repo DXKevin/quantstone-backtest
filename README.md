@@ -89,3 +89,5 @@ npm run build:web
 - [数据契约与已知冲突](docs/data-contracts.md)
 - [策略编写接口](docs/strategy-api.md)
 - [GitHub 仓库](https://github.com/DXKevin/quantstone-backtest)
+
+模拟盘落后于当前日期时，可在详情顶部点击“补跑至最新”。系统依次补齐交易日，将结果追加到同一个模拟盘，支持查看进度、取消和再次继续。收盘前不推进当日；所需数据缺失时停止并保留最后成功结果。现阶段内部仍从固定起点重放恢复策略状态，长区间补跑可能耗时较长。
