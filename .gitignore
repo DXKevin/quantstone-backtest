@@ -23,3 +23,11 @@ htmlcov/
 build/
 dist/
 node_modules/
+
+# Private strategies and strategy-specific material: never publish.
+/strategies/
+/tests/test_surge_strike.py
+/scripts/check_surge_selection.py
+/docs/surge-strike-migration.md
+/src/quantstone_backtest/surge_strike.py
+/examples/surge_strike.py

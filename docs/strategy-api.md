@@ -80,6 +80,8 @@ def handle_bar(context):
 
 `context.order_value(symbol, value, price="open")` 按含费现金预算买入。在提交时冻结预算，下一次开盘按实际价计算100股整手数量；不使用其他订单的冻结资金。预算不足一手会拒单。
 
+`context.order(..., price="vwap")` 与 `context.order_all(symbol, "sell", price="vwap")` 支持全天均价卖出。仅允许卖出，不支持附加限价；委托必须在该日日线开盘时或更早提交（日线 handle_bar 为09:30），晚于开盘提交则拒绝，不顺延。15:00用已完成日线的成交额/成交量撮合并记账；缺失有效均价/成交量则拒单，不使用开盘价替代。遵守T+1、冻结和不利跌停约束，不模拟逐笔执行。
+
 `context.portfolio` 是字典快照，含 initial_cash/cash/available_cash/frozen_cash/market_value/equity/net_value/realized_pnl/unrealized_pnl/total_pnl/total_fees/positions。内部金额是 Decimal，API 导出时为字符串，避免隐式浮点误差。
 
 `context.log(message)` 记录带模拟时间的日志；最多 10000 条，每条最多 4000 字符。标准 print 输出也会被捕获并限制大小。
