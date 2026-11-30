@@ -417,3 +417,37 @@ def test_summary_and_paginated_details_routes(tmp_path):
         assert page['total'] == 20
         assert page['items'][0]['date'] == '2026-11-15'
         assert client.get(f'/api/runs/{identifier}/details/positions?page=0').status_code == 422
+
+
+def test_live_details_available_before_completion_and_survive_failure(tmp_path):
+    strategy = """
+import time
+def handle_bar(c):
+    if c.now.day == 2:
+        c.order("000001.SZ", "buy", 100)
+    else:
+        c.log("运行中的策略日志")
+        time.sleep(2)
+        raise ValueError("保留已回放明细")
+"""
+    with TestClient(create_app(tmp_path, data_source="demo")) as client:
+        response = client.post("/api/runs", json={"strategy": strategy, "start": "2026-11-02", "end": "2026-11-03"}, headers=HEADERS)
+        identifier = response.json()["id"]
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            live = client.get(f"/api/runs/{identifier}").json()
+            if any("运行中的策略日志" in row["message"] for row in live.get("live_logs", [])):
+                break
+            time.sleep(.05)
+        assert live["status"] == "running"
+        assert "result" not in live
+        trade = client.get(f"/api/runs/{identifier}/details/trades").json()
+        holdings = client.get(f"/api/runs/{identifier}/details/positions").json()
+        logs = client.get(f"/api/runs/{identifier}/details/logs").json()
+        assert trade["total"] == 1
+        assert holdings["total"] == 1
+        assert holdings["items"][0]["positions"][0]["quantity"] == 100
+        assert any("撮合成交" in row["message"] for row in logs["items"])
+        finished = wait_job(client, identifier)
+        assert finished["status"] == "failed"
+        assert client.get(f"/api/runs/{identifier}/details/trades").json()["total"] == 1

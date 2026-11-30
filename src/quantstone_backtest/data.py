@@ -1,4 +1,5 @@
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 
 import math
 from dataclasses import dataclass
@@ -118,9 +119,14 @@ def sdk_data(client, start, end, symbols, frequency, progress=None, minute_label
         raise ValueError("数据服务未返回区间内交易日历")
     bars, skipped_opening_rows = [], 0
     for si, symbol in enumerate(symbols):
-        daily = client.read(DAILY, start=warmup, end=end, ts_code=symbol).to_pylist()
-        limits = {(r["ts_code"], as_date(r["trade_date"])): r for r in client.read(LIMITS, start=warmup, end=end, ts_code=symbol).to_pylist()}
-        factors = {as_date(r["trade_date"]): decimal(r["adj_factor"]) for r in client.read(FACTORS, start=warmup, end=end, ts_code=symbol).to_pylist()}
+        # Independent reads share no SDK mutable state; bound concurrency to three.
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            pending = [pool.submit(client.read, dataset, start=warmup, end=end, ts_code=symbol)
+                       for dataset in (DAILY, LIMITS, FACTORS)]
+            daily_table, limit_table, factor_table = [future.result() for future in pending]
+        daily = daily_table.to_pylist()
+        limits = {(r["ts_code"], as_date(r["trade_date"])): r for r in limit_table.to_pylist()}
+        factors = {as_date(r["trade_date"]): decimal(r["adj_factor"]) for r in factor_table.to_pylist()}
         last_factor = None
         for row in sorted(daily, key=lambda r: as_date(r["trade_date"])):
             day = as_date(row["trade_date"])

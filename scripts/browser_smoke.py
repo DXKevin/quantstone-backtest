@@ -61,7 +61,17 @@ def run_browser(base_url: str) -> None:
         expect(page.locator('#workspace-chart line[data-chart-grid="vertical"]')).to_have_count(5)
         expect(page.locator('#workspace-chart line[data-chart-grid="horizontal"]')).to_have_count(4)
 
+        page.evaluate(r"""() => window.quantstoneEditor.setValue(
+            window.quantstoneEditor.getValue() + '\nimport time\ndef on_finish(c):\n    c.log("实时输出验证")\n    time.sleep(5)\n')""")
         page.locator("#run-button").click()
+        page.locator('[data-result-target="logs"]').click()
+        expect(page.locator("#detail-content")).to_contain_text("实时输出验证", timeout=20_000)
+        expect(page.locator("#status")).not_to_have_text("已完成")
+        page.locator('[data-result-target="trades"]').click()
+        expect(page.locator("#detail-content")).to_contain_text("买入")
+        page.locator('[data-result-target="positions"]').click()
+        expect(page.locator("#detail-content")).to_contain_text("000001.SZ")
+        page.locator('[data-result-target="overview"]').click()
         expect(page.locator("#status")).to_have_text("已完成", timeout=20_000)
         expect(page.locator('#chart line[data-chart-grid="vertical"]')).to_have_count(5)
         expect(page.locator('#chart line[data-chart-grid="horizontal"]')).to_have_count(5)

@@ -61,7 +61,7 @@ def validate_strategy_state(engine):
 def save_checkpoint(path, engine, config):
     validate_strategy_state(engine)
     transient = ("events", "clock_closes", "adjustments", "bars", "initial_bars",
-                 "data_loader", "benchmark_loader", "progress", "warning_sink")
+                 "data_loader", "benchmark_loader", "progress", "warning_sink", "live_update")
     saved = {key: getattr(engine, key) for key in transient}
     temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
     try:
@@ -110,6 +110,8 @@ def restore_checkpoint(path, config, data, progress, next_after):
     engine.bars, engine.initial_bars = [], []
     engine.data_loader, engine.benchmark_loader, engine.progress = data.load, data.load_benchmark, progress
     engine.finishing = False
+    engine.live_update = lambda: None
+    engine.warning_sink = lambda message, stamp: engine.warnings.append({"time": stamp.isoformat(), "message": message})
     data.incremental_symbols = set(engine.loaded_symbols)
     data.history_start = config.start
     for symbol in sorted(engine.loaded_symbols):

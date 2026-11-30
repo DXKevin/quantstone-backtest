@@ -122,8 +122,8 @@ class Context:
         self._engine.warning_sink(entry["message"], self.now)
 
     def log(self, message):
-        if len(self._engine.logs) < 10_000:
-            self._engine.logs.append({"time": self.now.isoformat(), "message": str(message)[:4000]})
+        self._engine.logs.append({"time": self.now.isoformat(), "message": str(message)[:4000]})
+        self._engine.live_update()
 
 
 class Engine:
@@ -153,6 +153,7 @@ class Engine:
         self.exchange = MatchingEngine(self.account)
         self.history = defaultdict(list)
         self.last_prices = {}
+        self.live_update = lambda: None
         self.logs = []
         self.warnings = []
         self.warning_sink = lambda message, stamp: self.warnings.append({"time": stamp.isoformat(), "message": message})
@@ -191,6 +192,7 @@ class Engine:
 
     def ingest(self, bars):
         """Cache past bars and schedule future events without exposing future OHLC."""
+        sessions = set(self.sessions)
         for bar in sorted(bars, key=lambda b: (b.end, b.frequency, b.symbol)):
             if bar.frequency == "1d" and bar.adjustment_ratio != 1:
                 existing = self.adjustments[bar.start.date()].get(bar.symbol)
@@ -200,9 +202,9 @@ class Engine:
             if bar.end <= self.now:
                 self.history[(bar.frequency, bar.symbol)].append(bar)
                 self.last_prices[bar.symbol] = bar.close
-            elif bar.start.date() in self.sessions:
+            elif bar.start.date() in sessions:
                 self.events[bar.start.date()][bar.end]["close"].append(bar)
-            if bar.start >= self.now and bar.start.date() in self.sessions and bar.frequency == self.frequency:
+            if bar.start >= self.now and bar.start.date() in sessions and bar.frequency == self.frequency:
                 self.events[bar.start.date()][bar.start]["open"][bar.symbol] = bar
         self.bars.extend(bars)
 
@@ -244,6 +246,7 @@ class Engine:
                 fn(self.context, *args)
             finally:
                 self.active_callback = previous
+                self.live_update()
 
     def reports(self):
         count = 0
@@ -255,10 +258,10 @@ class Engine:
             if count > 10_000:
                 raise RuntimeError("订单回调连续产生过多委托，请检查策略")
 
+        self.live_update()
+
     def _record_execution_report(self, kind, report):
         """Write exchange activity to the audit log independently of strategy callbacks."""
-        if len(self.logs) >= 10_000:
-            return
         side = "买入" if report.side == "buy" else "卖出"
         if kind == "trade":
             amount = money(report.price * report.quantity)

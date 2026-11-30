@@ -66,7 +66,9 @@ def summary(directory):
 def details(directory, section, start="", end="", page=1, page_size=30):
     if section not in {"trades", "positions", "logs"}:
         raise ValueError("未知明细类型")
-    path = report_index(directory)
+    path = report_index(directory) if (directory / "result.json").exists() else directory / "live.sqlite"
+    if not path.exists():
+        return {"items": [], "total": 0, "page": 1, "pages": 1, "page_size": page_size}
     where = "section=? AND day>=? AND day<=?"
     args = (section, start or "", end or "9999-12-31")
     with sqlite3.connect(path) as db:

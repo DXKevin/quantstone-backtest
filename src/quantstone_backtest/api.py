@@ -366,8 +366,6 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
         manager = request.app.state.simulations if "/simulations/" in request.url.path else request.app.state.jobs
         try:
             directory = manager.path(identifier)
-            if not (directory / "result.json").exists():
-                raise HTTPException(409, "报告尚未生成")
             return details(directory, section, start, end, page, page_size)
         except KeyError as exc:
             raise HTTPException(404, "报告不存在") from exc

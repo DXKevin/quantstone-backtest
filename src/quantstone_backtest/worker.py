@@ -8,6 +8,7 @@ import time
 import traceback
 from pathlib import Path
 
+from .live_store import LiveWriter
 from .config import RunConfig
 from .checkpoints import save_checkpoint, restore_checkpoint
 from .data import CALENDAR, as_date
@@ -44,12 +45,16 @@ def run(directory: Path):
         warning_entries.append(entry)
         with (directory / "warning.log").open("a", encoding="utf-8") as stream:
             stream.write(f"{stamp.strftime('%Y-%m-%d %H:%M:%S')}  {entry['message']}\n")
+    live = LiveWriter(directory)
+    engine = None
     preview_curve = []
     trading_dates = []
     last_preview_write = 0.0
     last_stage = None
     def progress(value):
         nonlocal last_preview_write, last_stage
+        if engine is not None:
+            live.flush(engine)
         value = dict(value)
         point = value.pop("equity_point", None)
         if point:
@@ -113,6 +118,9 @@ def run(directory: Path):
     warning_entries[:0] = engine.warnings
     engine.warnings = warning_entries
     engine.warning_sink = warning_sink
+    resolver = data.security_name_resolver()
+    live.resolver = lambda: resolver
+    engine.live_update = lambda: live.flush(engine)
     trading_dates = sorted({point["date"] for point in preview_curve} |
                            {day.isoformat() for day in engine.sessions})
     write_json(directory / "preview.json", {"equity_curve": preview_curve, "trading_dates": trading_dates})
@@ -124,7 +132,11 @@ def run(directory: Path):
         except Exception as exc:
             # Unsupported user objects must never prevent a valid backtest result.
             engine.context.warn(f"策略状态无法保存，下次使用完整重放：{exc}")
-    result = engine.run(resume=resumed, checkpoint=checkpoint)
+    live.start(engine)
+    try:
+        result = engine.run(resume=resumed, checkpoint=checkpoint)
+    finally:
+        live.close(engine)
     bundle = data.bundle
     result["execution"] = {"mode": "checkpoint" if resumed else "replay",
                            "processed_sessions": len(engine.sessions)}

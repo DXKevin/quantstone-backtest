@@ -76,12 +76,12 @@ class DemandData:
         self.bundle.metadata.setdefault("datasets", []).append(INDEX_DAILY)
         return result
 
-    def security_name_resolver(self, symbols):
-        if self.config.source != "sdk" or not symbols:
+    def security_name_resolver(self, symbols=None):
+        if self.config.source != "sdk":
             return SecurityNameResolver()
-        selected = set(symbols)
-        rows = [row for row in self.client.read(NAMECHANGE).to_pylist() if row["ts_code"] in selected]
+        if not hasattr(self, "_name_resolver"):
+            self._name_resolver = SecurityNameResolver(self.client.read(NAMECHANGE).to_pylist())
         datasets = self.bundle.metadata.setdefault("datasets", [])
         if NAMECHANGE not in datasets:
             datasets.append(NAMECHANGE)
-        return SecurityNameResolver(rows)
+        return self._name_resolver
