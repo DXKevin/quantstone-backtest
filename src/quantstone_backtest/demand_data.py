@@ -1,8 +1,10 @@
 """Internal per-run cache. Strategies do not manage subscriptions."""
 import re
+from datetime import timedelta
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from .data import CALENDAR, INDEX_DAILY, demo_benchmark, demo_data, sdk_data
-from .data_quality import MarketStatus
+from .data import DAILY, LIMITS, FACTORS, CALENDAR, INDEX_DAILY, demo_benchmark, demo_data, sdk_data
+from .data_quality import BASIC, SUSPEND, MarketStatus
 from .shared_data import SharedDailyData
 from .security_names import NAMECHANGE, SecurityNameResolver
 
@@ -16,6 +18,32 @@ class DemandData:
         self.cache = {}
         self.calendar = None
         self.bundle = self._read([])
+
+    def prepare(self, progress=None, history_start=None):
+        """Finish all internal daily SDK reads before any strategy callbacks."""
+        if not isinstance(self.daily_client, SharedDailyData):
+            return
+        progress = progress or (lambda value: None)
+        start = (history_start or self.config.start) - timedelta(days=45)
+        end = self.config.end
+        tasks = [(label, lambda dataset=dataset: self.daily_client.preload(dataset, start, end))
+                 for dataset, label in ((DAILY, "日K"), (LIMITS, "涨跌停"),
+                                        (FACTORS, "复权因子"), (INDEX_DAILY, "基准指数"))]
+        def basic():
+            self.status.basic = {r["ts_code"]: r for r in self.client.read(BASIC).to_pylist()}
+        def suspensions():
+            rows = self.client.read(SUSPEND, start=self.config.start, end=end).to_pylist()
+            for row in rows:
+                self.status.suspensions.setdefault(row["ts_code"], []).append(row)
+            self.status.suspensions_loaded = True
+        tasks += [("上市状态", basic), ("停复牌", suspensions), ("证券名称", self.security_name_resolver)]
+        progress({"stage": "loading", "completed": 0, "total": len(tasks)})
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            pending = {pool.submit(task): label for label, task in tasks}
+            for count, future in enumerate(as_completed(pending), 1):
+                future.result()
+                progress({"stage": "loading", "completed": count, "total": len(tasks),
+                          "detail": pending[future]})
 
     def _read(self, symbols):
         c = self.config
@@ -66,7 +94,7 @@ class DemandData:
         c = self.config
         if c.source == "demo":
             return demo_benchmark(c.start, c.end, symbol)
-        rows = self.client.read(INDEX_DAILY, start=c.start, end=c.end, ts_code=symbol).to_pylist()
+        rows = self.daily_client.read(INDEX_DAILY, start=c.start, end=c.end, ts_code=symbol).to_pylist()
         result = sorted(
             ({"date": str(row["trade_date"]), "close": str(row["close"])} for row in rows if row.get("close") is not None),
             key=lambda row: row["date"],

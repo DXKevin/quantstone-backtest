@@ -243,6 +243,7 @@ def test_simulation_missing_target_data_is_not_accepted(monkeypatch):
         data.validate_day("000001.SZ", config.end)
     data.client = SimpleNamespace(read=lambda *args, **kwargs: SimpleNamespace(
         to_pylist=lambda: [{"trade_date": "2026-11-04", "close": 100}]))
+    data.daily_client = data.client
     with pytest.raises(ValueError, match="尚未更新"):
         data.load_benchmark("000300.SH")
 

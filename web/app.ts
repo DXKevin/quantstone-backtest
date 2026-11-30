@@ -29,7 +29,7 @@ interface BacktestResult extends Row {
 }
 interface Job extends RunSummary {
   live_details?: boolean; live_logs?: Array<{time:string;message:string}>;
-  progress?: {stage?: string; completed?: number; total?: number; date?: string};
+  progress?: {stage?: string; completed?: number; total?: number; date?: string; detail?: string; preparation_seconds?: number; replay_seconds?: number};
   result?: BacktestResult; preview?: {trading_dates?: string[]; equity_curve: BacktestResult["equity_curve"]}; console?: string; error_console?: string; warning_console?: string; error?: string;
 }
 interface ApiErrorDetail {loc: Array<string | number>; msg: string}
@@ -457,7 +457,7 @@ function renderWorkspace() {
   const run=previewJob||job;if(!run)return;const rows=run.result?.equity_curve||run.preview?.equity_curve||[],latest=rows.at(-1),progress=run.progress||{};
   workspaceChart(rows,run);$("workspace-run-status").textContent=previewJob?(run.status==="completed"?"预览完成":states[run.status]||run.status):(run.status==="completed"?"报告已生成":states[run.status]||run.status);$("workspace-chart-caption").textContent=`${run.start} — ${run.end}${run.result?.benchmark?.symbol?` · ${run.result.benchmark.symbol}`:""}`;
   const totalReturn=latest?Number(latest.net_value)-1:null;$("workspace-return").textContent=totalReturn===null?"—":`${totalReturn>=0?"+":""}${fmt(totalReturn*100,2)}%`;$("workspace-return").className=totalReturn===null?"":totalReturn>=0?"positive":"negative";
-  const normal=[...(run.live_logs || run.result?.logs||[]).map(entry=>`${marketTimestamp(entry.time)}  ${entry.message}`)];if(run.status==="running")normal.push(`[引擎] ${progress.stage==="loading"?"加载数据":"回放交易日"} ${progress.completed||0}/${progress.total||"—"} ${progress.date||""}`);if(run.console?.trim())normal.push(run.console.trim());
+  const normal=[...(run.live_logs || run.result?.logs||[]).map(entry=>`${marketTimestamp(entry.time)}  ${entry.message}`)];if(run.status==="running")normal.push(`[引擎] ${progress.stage==="loading"?"准备数据":"回放交易日"} ${progress.completed||0}/${progress.total||"—"} ${progress.date||""}`);if(run.console?.trim())normal.push(run.console.trim());
   const errors=[run.error_console||"",run.error||""].filter(Boolean);$("workspace-log").textContent=logMode==="warning"?warningText(run):(logMode==="normal"?normal:errors).filter(Boolean).join("\n")||`暂无${logMode==="normal"?"正常":"错误"}日志。`;
   $("workspace-log").classList.toggle("error",logMode==="error");document.querySelectorAll<HTMLButtonElement>("[data-workspace-log]").forEach(button=>button.classList.toggle("active",button.dataset.workspaceLog===logMode));
 }
@@ -471,6 +471,13 @@ function renderElapsed() {
   const seconds=Math.max(0,Math.floor(stored+(job.status==="running"?(performance.now()-elapsedReceived)/1000:0)));
   const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60);
   target.textContent=`耗时 ${hours?hours+"小时 ":""}${minutes||hours?minutes+"分 ":""}${seconds%60}秒`;
+  const timing=job.progress;
+  if(timing?.preparation_seconds!==undefined){
+    const extra=job.status==="running"?(performance.now()-elapsedReceived)/1000:0;
+    const prep=timing.preparation_seconds+(timing.stage==="loading"?extra:0);
+    const replay=(timing.replay_seconds||0)+(timing.stage==="running"?extra:0);
+    target.textContent+=` · 准备 ${prep.toFixed(1)}秒 · 回放 ${replay.toFixed(1)}秒`;
+  }
 }
 setInterval(()=>{if(!document.hidden&&job?.status==="running")renderElapsed()},1000);
 function render() {
@@ -479,7 +486,7 @@ function render() {
   syncChartRangeControl();
   $("result-period").textContent = `${job.start} — ${job.end}`; $("result-environment").textContent = `${job.frequency === "1m" ? "1 分钟" : "日线"}${job.source === "demo" ? " · 合成测试行情（非真实）" : ""}`; $("demo-warning").hidden = job.source !== "demo";
   const progress = job.progress || {}; $<HTMLProgressElement>("progress").value = job.status === "completed" ? 1 : Math.min(1, (progress.completed || 0) / (progress.total || 1));
-  $("progress-text").textContent = job.status === "running" && progress.total ? `${progress.stage === "loading" ? "加载数据" : "回放交易日"} ${progress.completed}/${progress.total} ${progress.date || ""}` : "";
+  $("progress-text").textContent = job.status === "running" && progress.total ? `${progress.stage === "loading" ? "准备数据" : "回放交易日"} ${progress.completed}/${progress.total} ${progress.detail || progress.date || ""}` : "";
   $<HTMLButtonElement>("cancel-button").hidden = job.status !== "running"; $<HTMLButtonElement>("export-button").disabled = !job.result; $<HTMLButtonElement>("create-simulation-button").disabled = !job.result || job.status !== "completed";
   const result = job.result, previewRows = job.preview?.equity_curve || [], metrics = result?.metrics || (previewRows.length ? calculatePreviewMetrics(previewRows) : undefined), percent = (value?: string | number) => value === undefined || value === null ? "—" : `${fmt(Number(value) * 100)}%`;
   const displayMetrics=result?.performance || performanceMetrics(result?.equity_curve || previewRows, result?.trades);

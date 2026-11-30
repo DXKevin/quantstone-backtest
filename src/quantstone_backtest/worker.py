@@ -36,6 +36,8 @@ class BoundedOutput:
 
 
 def run(directory: Path):
+    preparation_started = time.monotonic()
+    replay_started = None
     config = RunConfig.model_validate(read_json(directory / "config.json"))
     warning_entries = []
     def warning_sink(message, stamp):
@@ -60,6 +62,8 @@ def run(directory: Path):
         if point:
             preview_curve.append(point)
         current = time.monotonic()
+        value["preparation_seconds"] = (replay_started or current) - preparation_started
+        value["replay_seconds"] = current - replay_started if replay_started else 0
         if (current - last_preview_write >= .1 or value.get("stage") != last_stage
                 or value.get("completed") == value.get("total")):
             if trading_dates:
@@ -97,6 +101,7 @@ def run(directory: Path):
     if next_after is not None and (directory / "resume.pkl").exists():
         incremental = config.model_copy(update={"start": next_after + timedelta(days=1) if config.source == "sdk" else config.start})
         data = DemandData(incremental, client, warning_sink)
+        data.prepare(progress, history_start=config.start)
         try:
             engine = restore_checkpoint(directory / "resume.pkl", config, data, progress_callback, next_after)
         except (EOFError, OSError, TypeError, AttributeError, ImportError, ValueError, pickle.UnpicklingError) as exc:
@@ -106,6 +111,7 @@ def run(directory: Path):
     resumed = engine is not None
     if engine is None:
         data = DemandData(config, client, warning_sink)
+        data.prepare(progress)
         initial_bars = [bar for symbol in config.symbols for bar in data.load(symbol)]
         strategy = load_strategy(config.strategy)
         fees = FeeModel(config.commission_rate, config.minimum_commission, config.sell_tax_rate, config.transfer_rate)
@@ -132,11 +138,17 @@ def run(directory: Path):
         except Exception as exc:
             # Unsupported user objects must never prevent a valid backtest result.
             engine.context.warn(f"策略状态无法保存，下次使用完整重放：{exc}")
+    replay_started = time.monotonic()
+    progress({"stage": "running", "completed": 0, "total": len(engine.sessions)})
     live.start(engine)
     try:
         result = engine.run(resume=resumed, checkpoint=checkpoint)
     finally:
         live.close(engine)
+    timing = {"preparation_seconds": replay_started - preparation_started,
+              "replay_seconds": time.monotonic() - replay_started}
+    result["timing"] = timing
+    progress({"stage": "finished", "completed": len(engine.sessions), "total": len(engine.sessions)})
     bundle = data.bundle
     result["execution"] = {"mode": "checkpoint" if resumed else "replay",
                            "processed_sessions": len(engine.sessions)}
