@@ -77,21 +77,10 @@ const marketTimestamp = (value: unknown) => String(value || "").slice(0, 19).rep
 const marketTime = (value: unknown) => marketTimestamp(value).slice(11) || "—";
 const securityLabel = (row: Row) => row.name ? `${row.symbol} ${row.name}` : row.symbol;
 const tradeFees = (row: Row) => Object.values((row.fees || {}) as Record<string,string>).reduce((sum,value)=>sum+Number(value),0);
-const csvCell = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-function resultCsv(run:Job){
-  if(!run.result)return "";const result=run.result,rows:Array<unknown[]> = [],section=(title:string,headers:unknown[],values:Array<unknown[]>)=>{rows.push([title],headers,...values,[])};
-  const metricLabels:Record<string,string>={total_return:"累计收益",annualized_return:"年化收益",max_drawdown:"最大回撤",annualized_volatility:"年化波动率",sharpe:"Sharpe",positive_day_rate:"上涨日占比",benchmark_return:"基准收益",excess_return:"超额收益",trade_count:"成交笔数",trading_days:"交易日数",max_drawdown_start:"最大回撤开始",max_drawdown_end:"最大回撤结束"};
-  section("回测信息",["项目","值"],[["策略",run.name],["开始日期",run.start],["结束日期",run.end],["频率",run.frequency],["基准",result.benchmark?.symbol||"未设置"]]);
-  section("绩效指标",["指标","值"],Object.entries(result.metrics).map(([key,value])=>[metricLabels[key]||key,value]));
-  section("账户摘要",["项目","值"],[["初始资金",result.account.initial_cash],["可用资金",result.account.available_cash],["持仓市值",result.account.market_value],["账户总资产",result.account.equity],["已实现盈亏",result.account.realized_pnl],["未实现盈亏",result.account.unrealized_pnl],["累计盈亏",result.account.total_pnl],["累计费用",result.account.total_fees],["最新净值",result.account.net_value]]);
-  section("净值曲线",["日期","账户权益","策略净值","基准净值","超额净值"],result.equity_curve.map(row=>[row.date,row.equity,row.net_value,row.benchmark_net_value,row.excess_net_value]));
-  section("成交明细",["日期","时间","股票代码","股票名称","方向","成交价","成交数量","成交金额","费用","平仓盈亏"],result.trades.map(row=>[String(row.timestamp).slice(0,10),marketTime(row.timestamp),row.symbol,row.name||"",row.side==="buy"?"买入":"卖出",row.price,row.quantity,Number(row.price)*Number(row.quantity),tradeFees(row),row.realized_pnl??""]));
-  section("历史持仓",["日期","股票代码","股票名称","数量","可卖数量","成本价","收盘价","市值","浮动盈亏"],(result.position_history||[]).flatMap(day=>day.positions.map(row=>[day.date,row.symbol,row.name||"",row.quantity,row.sellable,row.average_cost,row.price,row.market_value,row.unrealized_pnl])));
-  section("运行日志",["时间","内容"],result.logs.map(row=>[marketTimestamp(row.time),row.message]));
-  return "\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n");
-}
-function exportResultCsv(run:Job){
-  const content=resultCsv(run);if(!content)return;const anchor=node("a");anchor.href=URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));anchor.download=`quantstone-${run.id}.csv`;anchor.click();setTimeout(()=>URL.revokeObjectURL(anchor.href),1000);
+async function exportResultWorkbook(run:Job){
+  const response=await fetch(`/api/runs/${run.id}/export.xlsx`,{headers:{"X-Quantstone-Client":"workbench"}});
+  if(!response.ok){let message="导出失败";try{message=(await response.json() as ApiErrorResponse).detail as string||message}catch{}throw new Error(message)}
+  const anchor=node("a"),url=URL.createObjectURL(await response.blob());anchor.href=url;anchor.download=`quantstone-${run.id}.xlsx`;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text?: string): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag); if (className) element.className = className;
@@ -503,7 +492,10 @@ if (isStrategyPage) {
   };
   $<HTMLButtonElement>("save-strategy-button").onclick = () => { saveStrategy().catch(reason => showError(errorMessage(reason))); };
   $<HTMLButtonElement>("cancel-button").onclick = async () => { try { if (!selected) return; await api(`/api/runs/${selected}/cancel`, {method: "POST"}); await selectRun(selected); } catch (reason) { showError(errorMessage(reason)); } };
-  $<HTMLButtonElement>("export-button").onclick = () => { if (job) exportResultCsv(job); };
+  $<HTMLButtonElement>("export-button").onclick = async () => {
+    if(!job)return;const button=$<HTMLButtonElement>("export-button");button.disabled=true;
+    try{await exportResultWorkbook(job)}catch(reason){showError(errorMessage(reason))}finally{button.disabled=!job.result}
+  };
   $<HTMLButtonElement>("refresh-button").onclick = () => { loadHistory().catch(reason => showError(errorMessage(reason))); };
   $<HTMLTextAreaElement>("strategy").oninput = markDirty;
   document.addEventListener("quantstone-save", () => { saveStrategy().catch(reason => showError(errorMessage(reason))); }); document.addEventListener("quantstone-run", () => $<HTMLFormElement>("run-form").requestSubmit());

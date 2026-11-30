@@ -6,12 +6,13 @@ from pathlib import Path
 import socket
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import RunConfig
 from .example import EXAMPLE
+from .excel_export import export_workbook
 from .jobs import JobManager
 from .strategies import FolderRename, StrategyInput, StrategyStore, StrategyUpdate
 
@@ -228,6 +229,23 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, data_source=No
             return run
         except KeyError as exc:
             raise HTTPException(404, "回测不存在") from exc
+
+    @app.get("/api/runs/{identifier}/export.xlsx")
+    def export_run(identifier: str, request: Request):
+        try:
+            run = request.app.state.jobs.get(identifier)
+            if run.get("kind", "run") != "run":
+                raise KeyError(identifier)
+            content = export_workbook(run)
+        except KeyError as exc:
+            raise HTTPException(404, "回测不存在") from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return Response(
+            content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="quantstone-{identifier}.xlsx"'},
+        )
 
     @app.post("/api/runs/{identifier}/cancel")
     def cancel_run(identifier: str, request: Request):
