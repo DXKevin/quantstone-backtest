@@ -39,6 +39,8 @@ def test_api_runs_real_worker_and_persists_snapshot(tmp_path):
         assert result['result']['metrics']['trade_count'] == 1
         preview = json.loads((tmp_path / identifier / 'preview.json').read_text())
         assert preview['equity_curve'][-1]['date'] == '2026-11-13'
+        assert preview['trading_dates'] == [point['date'] for point in result['result']['equity_curve']]
+        assert '2026-11-07' not in preview['trading_dates']
         assert (tmp_path / identifier / 'strategy.py').read_text() == EXAMPLE
         assert c.get('/api/runs').json()[0]['id'] == identifier
     with TestClient(create_app(tmp_path, data_source='demo')) as c:
@@ -389,6 +391,8 @@ def test_streaming_results_remain_incremental_with_conditional_polling(tmp_path)
                 assert value["status"] == "running"
                 count = len(value.get("preview", {}).get("equity_curve", []))
                 if 0 < count < value.get("progress", {}).get("total", 0):
+                    assert len(value["preview"]["trading_dates"]) == value["progress"]["total"]
+                    assert value["preview"]["trading_dates"][-1] == value["end"]
                     partial_counts.add(count)
             time.sleep(.02)
         else:

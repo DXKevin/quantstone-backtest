@@ -37,6 +37,7 @@ class BoundedOutput:
 def run(directory: Path):
     config = RunConfig.model_validate(read_json(directory / "config.json"))
     preview_curve = []
+    trading_dates = []
     last_preview_write = 0.0
     last_stage = None
     def progress(value):
@@ -48,8 +49,8 @@ def run(directory: Path):
         current = time.monotonic()
         if (current - last_preview_write >= .1 or value.get("stage") != last_stage
                 or value.get("completed") == value.get("total")):
-            if preview_curve:
-                write_json(directory / "preview.json", {"equity_curve": preview_curve})
+            if trading_dates:
+                write_json(directory / "preview.json", {"equity_curve": preview_curve, "trading_dates": trading_dates})
             write_json(directory / "progress.json", value)
             last_preview_write = current
             last_stage = value.get("stage")
@@ -101,6 +102,9 @@ def run(directory: Path):
                         benchmark_loader=data.load_benchmark, progress=progress_callback)
     else:
         preview_curve.extend(engine.curve)
+    trading_dates = sorted({point["date"] for point in preview_curve} |
+                           {day.isoformat() for day in engine.sessions})
+    write_json(directory / "preview.json", {"equity_curve": preview_curve, "trading_dates": trading_dates})
     if checkpoint_note:
         engine.context.log(checkpoint_note)
     def checkpoint(engine):
