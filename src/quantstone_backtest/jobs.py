@@ -19,8 +19,9 @@ def now():
 
 
 class JobManager:
-    def __init__(self, root: Path, max_workers=2, timeout=600):
+    def __init__(self, root: Path, max_workers=2, timeout=600, strategy_root=None):
         self.root = root.resolve()
+        self.strategy_root = Path(strategy_root or self.root.parent / "strategies").resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.max_workers, self.timeout = max_workers, timeout
         self.lock = threading.RLock()
@@ -65,6 +66,8 @@ class JobManager:
             path = self.root / identifier
             path.mkdir()
             write_json(path / "config.json", config.model_dump(mode="json"))
+            if config.strategy_id:
+                write_json(path / "strategy_modules.json", {"directory": str(self.strategy_root / config.strategy_id)})
             if checkpoint is not None and checkpoint.is_file():
                 shutil.copyfile(checkpoint, path / "resume.pkl")
             (path / "strategy.py").write_text(config.strategy, encoding="utf-8")

@@ -37,3 +37,28 @@ def test_helper_edits_invalidate_checkpoint_identity(tmp_path, monkeypatch):
     fingerprint = modules_fingerprint()
     (tmp_path / 'factors.csv').write_text('ignored data file')
     assert modules_fingerprint() == fingerprint
+
+
+def test_store_migrates_and_uses_single_editable_source(tmp_path):
+    from quantstone_backtest.strategies import StrategyStore, StrategyUpdate
+    from quantstone_backtest.storage import write_json, read_json
+    identifier = 'a' * 32
+    old = {'id': identifier, 'name': 'local', 'code': 'def handle_bar(c): pass',
+           'created_at': '2026-01-01', 'updated_at': '2026-01-01', 'status': 'active'}
+    write_json(tmp_path / f'{identifier}.json', old)
+    store = StrategyStore(tmp_path)
+    assert not (tmp_path / f'{identifier}.json').exists()
+    assert 'code' not in read_json(tmp_path / identifier / 'strategy.json')
+    source = tmp_path / identifier / 'strategy.py'
+    source.write_text('def handle_bar(c):\n    c.log("edited")')
+    assert store.get(identifier)['code'] == source.read_text()
+    store.update(identifier, StrategyUpdate(**{**store.get(identifier), 'name': 'renamed'}))
+    assert store.list()[0]['name'] == 'renamed'
+    assert len(StrategyStore(tmp_path).list()) == 1
+
+
+def test_strategy_directory_takes_part_in_module_resolution(tmp_path, monkeypatch):
+    monkeypatch.delenv('QUANTSTONE_STRATEGY_PATH', raising=False)
+    monkeypatch.setenv('QUANTSTONE_STRATEGY_DIRECTORY', str(tmp_path))
+    from quantstone_backtest.strategy_modules import module_directories
+    assert module_directories() == (tmp_path,)

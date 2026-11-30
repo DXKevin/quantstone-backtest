@@ -8,7 +8,9 @@ import sys
 def module_directories():
     configured = os.environ.get("QUANTSTONE_STRATEGY_PATH")
     paths = (configured.split(os.pathsep) if configured is not None else
-             [Path(__file__).resolve().parents[2] / "strategies"])
+             [])
+    if local := os.environ.get("QUANTSTONE_STRATEGY_DIRECTORY"):
+        paths = [local, *paths]
     return tuple(dict.fromkeys(Path(path).expanduser().resolve() for path in paths if path))
 
 

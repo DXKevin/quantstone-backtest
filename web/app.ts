@@ -551,7 +551,7 @@ if (isStrategyPage) {
     const button = $<HTMLButtonElement>("compile-button"); button.disabled = true; showError(""); clearTimeout(previewTimer);previewJob=null;emptyChart("正在准备临时回放…","workspace-chart");$("workspace-return").textContent="—";$("workspace-run-status").textContent = "编译中"; $("workspace-log").textContent = "[编译] 正在检查策略代码…";
     try {
       const compiled=await api<CompileResult>("/api/strategies/compile", {method:"POST",body:JSON.stringify({strategy:getStrategyCode()})});
-      const config:Row=Object.fromEntries(fields.map(key=>[key,formValue(key)]));Object.assign(config,{name:"编译预览",minute_label:"end",strategy:getStrategyCode(),instrument_type:currentStrategy?.instrument_type||"stock",market:currentStrategy?.market||"A股"});
+      const config:Row=Object.fromEntries(fields.map(key=>[key,formValue(key)]));Object.assign(config,{name:"编译预览",strategy_id:currentStrategy?.id,minute_label:"end",strategy:getStrategyCode(),instrument_type:currentStrategy?.instrument_type||"stock",market:currentStrategy?.market||"A股"});
       $("workspace-run-status").textContent="临时回放";$("workspace-log").textContent=`[编译] ${compiled.message}\n策略入口：${compiled.callbacks.join(", ")}\n[预览] 正在运行，不会生成回测报告。`;
       previewJob=await api<Job>("/api/previews",{method:"POST",body:JSON.stringify(config)});renderWorkspace();await selectPreview(previewJob.id);
     }

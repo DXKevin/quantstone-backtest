@@ -39,6 +39,11 @@ def run(directory: Path):
     preparation_started = time.monotonic()
     replay_started = None
     config = RunConfig.model_validate(read_json(directory / "config.json"))
+    modules = read_json(directory / "strategy_modules.json")
+    if modules:
+        os.environ["QUANTSTONE_STRATEGY_DIRECTORY"] = modules["directory"]
+    elif config.strategy_id:
+        os.environ["QUANTSTONE_STRATEGY_DIRECTORY"] = str(directory.parent.parent / "strategies" / config.strategy_id)
     warning_entries = []
     def warning_sink(message, stamp):
         if not isinstance(stamp, datetime):

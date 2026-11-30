@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 import threading
+import os
 from uuid import uuid4
 from typing import Literal
 
@@ -77,7 +78,13 @@ class StrategyStore:
         self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
-        if not any(self.root.glob("*.json")):
+        # Migrate legacy records only after both new files are written.
+        for legacy in self.root.glob("*.json"):
+            item = read_json(legacy)
+            if not (self.root / legacy.stem / "strategy.json").exists():
+                self._write(item)
+            legacy.unlink()
+        if not any(self.root.glob("*/strategy.json")):
             self.create(
                 StrategyInput(
                     name="我的第一个策略",
@@ -89,22 +96,31 @@ class StrategyStore:
                 )
             )
 
+    def _write(self, item):
+        directory = self.root / item["id"]
+        directory.mkdir(parents=True, exist_ok=True)
+        temp = directory / f".strategy.{uuid4().hex}.tmp"
+        temp.write_text(item["code"], encoding="utf-8")
+        os.replace(temp, directory / "strategy.py")
+        write_json(directory / "strategy.json", {k: v for k, v in item.items() if k != "code"})
+
     def path(self, identifier: str) -> Path:
         if len(identifier) != 32 or any(c not in "0123456789abcdef" for c in identifier):
             raise KeyError(identifier)
-        path = self.root / f"{identifier}.json"
+        path = self.root / identifier / "strategy.json"
         if not path.is_file():
             raise KeyError(identifier)
         return path
 
     def list(self) -> list[dict]:
         with self.lock:
-            items = [self.get(path.stem) for path in self.root.glob("*.json")]
+            items = [self.get(path.parent.name) for path in self.root.glob("*/strategy.json")]
         return sorted(items, key=lambda item: item["updated_at"], reverse=True)
 
     def get(self, identifier: str) -> dict:
         with self.lock:
             item = read_json(self.path(identifier))
+            item["code"] = (self.path(identifier).parent / "strategy.py").read_text(encoding="utf-8")
             item.setdefault("instrument_type", "stock")
             item.setdefault("folder", "默认目录")
             return item
@@ -119,7 +135,7 @@ class StrategyStore:
             "updated_at": now,
         }
         with self.lock:
-            write_json(self.root / f"{item['id']}.json", item)
+            self._write(item)
         return item
 
     def update(self, identifier: str, value: StrategyUpdate) -> dict:
@@ -131,12 +147,12 @@ class StrategyStore:
                 "id": identifier,
                 "updated_at": utc_now(),
             }
-            write_json(self.path(identifier), item)
+            self._write(item)
         return item
 
     def rename_folder(self, current: str, replacement: str) -> dict:
         with self.lock:
-            items = [self.get(path.stem) for path in self.root.glob("*.json")]
+            items = [self.get(path.parent.name) for path in self.root.glob("*/strategy.json")]
             matches = [item for item in items if item["folder"] == current]
             if not matches:
                 raise KeyError(current)
@@ -146,5 +162,5 @@ class StrategyStore:
             for item in matches:
                 item["folder"] = replacement
                 item["updated_at"] = now
-                write_json(self.path(item["id"]), item)
+                self._write(item)
         return {"current": current, "replacement": replacement, "strategy_count": len(matches)}

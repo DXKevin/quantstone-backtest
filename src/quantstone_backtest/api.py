@@ -61,7 +61,7 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
 
     @asynccontextmanager
     async def lifespan(app):
-        app.state.jobs = JobManager(root)
+        app.state.jobs = JobManager(root, strategy_root=strategy_root)
         app.state.strategies = StrategyStore(strategy_root)
         app.state.simulations = SimulationManager(
             simulation_root, app.state.jobs, data_source=data_source,
@@ -230,7 +230,7 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
         try:
             compile(config.strategy, "strategy.py", "exec")
             return request.app.state.jobs.submit(
-                config.model_copy(update={"source": data_source, "name": "编译预览", "strategy_id": None}),
+                config.model_copy(update={"source": data_source, "name": "编译预览"}),
                 kind="preview",
             )
         except SyntaxError as exc:

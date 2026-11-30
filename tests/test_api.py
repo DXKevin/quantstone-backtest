@@ -266,7 +266,7 @@ def test_separate_strategy_page_and_legacy_instrument(tmp_path):
     import json
     with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as c:
         strategy = c.get('/api/strategies').json()[0]
-        path = tmp_path / 'strategies' / f"{strategy['id']}.json"
+        path = tmp_path / 'strategies' / strategy['id'] / "strategy.json"
         old = json.loads(path.read_text())
         old.pop('instrument_type')
         path.write_text(json.dumps(old))
@@ -454,3 +454,26 @@ def handle_bar(c):
         assert finished["elapsed_seconds"] >= 2
         assert client.get(f"/api/runs/{identifier}").json()["elapsed_seconds"] == finished["elapsed_seconds"]
         assert client.get(f"/api/runs/{identifier}/details/trades").json()["total"] == 1
+
+
+@pytest.mark.parametrize('endpoint', ['runs', 'previews'])
+def test_worker_loads_helpers_from_strategy_directory(tmp_path, endpoint):
+    custom_root = tmp_path / 'custom-strategies'
+    with TestClient(create_app(tmp_path / 'runs', strategy_root=custom_root, data_source='demo')) as c:
+        strategy = c.get('/api/strategies').json()[0]
+        (custom_root / strategy['id'] / 'workspace_helper.py').write_text('VALUE = 42\n')
+        source = 'from workspace_helper import VALUE\ndef handle_bar(c):\n    assert VALUE == 42'
+        response = c.post(f'/api/{endpoint}', json={
+            'strategy_id': strategy['id'], 'strategy': source,
+        }, headers=HEADERS)
+        assert response.status_code in (201, 202), response.text
+        identifier = response.json()['id']
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            result = c.get(f'/api/{endpoint}/{identifier}').json()
+            if result['status'] != 'running':
+                break
+            time.sleep(.05)
+        assert result['status'] == 'completed', result
+        if endpoint == 'previews':
+            assert c.get('/api/runs').json() == []
