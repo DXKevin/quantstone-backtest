@@ -149,7 +149,7 @@ class MatchingEngine:
         order.status, order.reason, order.updated_at = status, reason, timestamp
         self.reports.append(("order", replace(order)))
 
-    def match(self, bars: dict[str, Bar], timestamp, *, price_type="open"):
+    def match(self, bars: dict[str, Bar], timestamp, *, price_type="open", missing_reason=None):
         # Snapshot before executing any order. Strategy callbacks cannot join this open.
         eligible = [o for o in self.orders.values() if o.status == "accepted"
                     and o.price_type == price_type and o.created_at <= timestamp]
@@ -158,7 +158,7 @@ class MatchingEngine:
         for order in eligible:
             bar = bars.get(order.symbol)
             if bar is None:
-                self._finish(order, "expired", "本次执行缺少有效行情，委托不顺延", timestamp)
+                self._finish(order, "expired", missing_reason(order.symbol, timestamp) if missing_reason else "本次执行缺少有效行情，委托不顺延", timestamp)
                 continue
             if price_type == "vwap" and (bar.frequency != "1d" or timestamp != bar.end):
                 continue

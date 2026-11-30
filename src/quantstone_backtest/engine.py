@@ -248,6 +248,13 @@ class Engine:
                 self.active_callback = previous
                 self.live_update()
 
+    def missing_execution_reason(self, symbol, timestamp):
+        data = getattr(self.data_loader, "__self__", None)
+        status = getattr(data, "status", None)
+        if status is not None:
+            return status.execution_unavailable_reason(symbol, timestamp)
+        return "本次执行缺少有效行情，委托不顺延"
+
     def reports(self):
         count = 0
         while self.exchange.reports:
@@ -278,6 +285,8 @@ class Engine:
             message = f"{labels[report.status]}：{side} {report.symbol} {quantity}；原因：{report.reason or '未说明'}"
             timestamp = report.updated_at or report.created_at
             self.logs.append({"time": timestamp.isoformat(), "message": message})
+            if report.status == "expired" and report.reason == "已确认停牌，本次委托未成交，不顺延":
+                self.warning_sink(message, timestamp)
 
     def run(self, *, resume=False, checkpoint=None):
         events = self.events
@@ -325,7 +334,7 @@ class Engine:
                 daily_closed = {bar.symbol: bar for bar in event["close"] if bar.frequency == "1d"}
                 # Execute opening full-day plans before revealing completed bars.
                 if timestamp.time() == time(15):
-                    self.exchange.match(daily_closed, timestamp, price_type="vwap")
+                    self.exchange.match(daily_closed, timestamp, price_type="vwap", missing_reason=self.missing_execution_reason)
                 self.account.mark({s: b.close for s, b in daily_closed.items()})
                 # Publish all completed frequencies before calling the driving callback.
                 for bar in event["close"]:
@@ -356,7 +365,7 @@ class Engine:
                     self.reports()
                 if event.get("clock_open") or event["open"]:
                     self.last_prices.update({s: b.open for s, b in event["open"].items()})
-                    self.exchange.match(event["open"], timestamp)
+                    self.exchange.match(event["open"], timestamp, missing_reason=self.missing_execution_reason)
                     self.reports()
             self.now = datetime.combine(session, time(15, 1), SHANGHAI)
             self.exchange.expire(self.now, reason="当日执行窗口结束，未成交")

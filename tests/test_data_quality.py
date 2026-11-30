@@ -52,7 +52,7 @@ def test_partial_halt_covers_only_declared_minutes():
     bars = demo_data(DAY, DAY, [SYMBOL], "1m").bars
     filtered = [b for b in bars if b.frequency != "1m" or not time(10) <= b.start.time() < time(10, 30)]
     value, warnings = status([halt("10:00:00-10:30:00")])
-    value.validate(SYMBOL, DAY, filtered, "1m")
+    value.validate(SYMBOL, DAY, filtered, "1m", held=True)
     assert len(warnings) == 1
     value, _ = status([halt("10:00-10:29")])
     with pytest.raises(ValueError, match="10:29"):
@@ -112,3 +112,45 @@ def test_suspended_position_keeps_value_and_does_not_fill():
     assert len(result["trades"]) == 1
     assert result["equity_curve"][0]["equity"] == result["equity_curve"][1]["equity"]
     assert len(warnings) == 1
+
+
+def test_query_only_halt_is_silent_but_later_holding_warns_once():
+    value, warnings = status([halt()])
+    value.validate(SYMBOL, DAY, [], "1d")
+    value.validate(SYMBOL, DAY, [], "1d")
+    assert warnings == []
+    value.validate(SYMBOL, DAY, [], "1d", held=True)
+    value.validate(SYMBOL, DAY, [], "1d", held=True)
+    assert len(warnings) == 1
+    assert "持仓停牌" in warnings[0]
+    assert "委托" not in warnings[0]
+
+
+def test_suspended_buy_reports_actual_failed_order():
+    from quantstone_backtest.demand_data import DemandData
+    from quantstone_backtest.engine import Engine, load_strategy
+    bars = [b for b in demo_data(DAY, DAY, [SYMBOL], "1d").bars if b.start.date() < DAY]
+    data = DemandData.__new__(DemandData)
+    data.config = RunConfig(source="sdk", start=DAY, end=DAY, strategy="def handle_bar(c): pass")
+    data.cache = {SYMBOL: bars}
+    data.warning_sink = lambda *args: None
+    data.status, warnings = status([halt()])
+    engine = Engine(bars, load_strategy('def handle_bar(c):\n    c.order("000001.SZ", "buy", 100)'),
+                    sessions=[DAY], start=DAY, end=DAY, data_loader=data.load)
+    result = engine.run()
+    assert warnings == []  # No holding warning for a stock we never bought.
+    assert result["trades"] == []
+    assert "已确认停牌" in result["orders"][0]["reason"]
+    assert len(result["warnings"]) == 1
+    assert "买入 000001.SZ" in result["warnings"][0]["message"]
+    assert "未成交" in result["warnings"][0]["message"]
+
+
+def test_intraday_halt_reason_only_applies_during_halt():
+    from datetime import datetime
+    from quantstone_backtest.models import SHANGHAI
+    value, _ = status([halt("10:00-10:30")])
+    inside = datetime.combine(DAY, time(10, 5), SHANGHAI)
+    resumed = datetime.combine(DAY, time(10, 30), SHANGHAI)
+    assert "已确认停牌" in value.execution_unavailable_reason(SYMBOL, inside)
+    assert "已确认停牌" not in value.execution_unavailable_reason(SYMBOL, resumed)

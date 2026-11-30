@@ -16,6 +16,8 @@ class MarketStatus:
         self.suspensions = {}
         self.suspensions_loaded = False
         self.checked = set()
+        self.halts = {}
+        self.warned_holdings = set()
         self.bar_days = {}
 
     def info(self, symbol):
@@ -63,6 +65,7 @@ class MarketStatus:
             return 'inactive'
         key = symbol, day
         if key in self.checked:
+            self.warn_holding(symbol, day, held)
             return
         if symbol not in self.bar_days:
             indexed = defaultdict(list)
@@ -77,7 +80,7 @@ class MarketStatus:
                 raise ValueError(f'{label} 缺少当日日线，且无明确全天停牌依据（不能认定停牌）')
             if minute:
                 raise ValueError(f'{label} 全天停牌记录与分钟行情冲突')
-            self.warn(f'{label} 已确认全天停牌：不交易，持仓沿用最近有效估值', day)
+            self.halts[key] = '全天停牌'
         elif full:
             raise ValueError(f'{label} 全天停牌记录与行情冲突')
         elif frequency == '1m':
@@ -91,5 +94,18 @@ class MarketStatus:
             if missing:
                 raise ValueError(f'{label} 缺少分钟行情且无对应停牌依据：{", ".join(missing[:5])}（共{len(missing)}分钟）')
             if len(minute) != 240:
-                self.warn(f'{label} 已确认日内停牌，缺失时段不交易，沿用最近有效估值',day)
+                self.halts[key] = '日内停牌'
         self.checked.add(key)
+        self.warn_holding(symbol, day, held)
+
+    def warn_holding(self, symbol, day, held):
+        key = symbol, day
+        if held and key in self.halts and key not in self.warned_holdings:
+            self.warned_holdings.add(key)
+            self.warn(f"持仓停牌：{symbol} {day} {self.halts[key]}，停牌期间沿用最近有效估值", day)
+
+    def execution_unavailable_reason(self, symbol, timestamp):
+        full, intervals = self.suspension(symbol, timestamp.date())
+        if full or any(a <= timestamp.time() < b for a, b in intervals):
+            return "已确认停牌，本次委托未成交，不顺延"
+        return "本次执行缺少有效行情，委托不顺延"
