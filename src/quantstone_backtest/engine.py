@@ -60,20 +60,23 @@ class Context:
         rows = self._engine.benchmark_loader(self._engine.benchmark_symbol)
         self._engine.benchmark_closes = {row["date"]: decimal(row["close"]) for row in rows}
 
-    def order(self, symbol, side, quantity, limit_price=None):
+    def order(self, symbol, side, quantity, limit_price=None, *, price="open"):
+        """Submit for the next available open; an optional limit still constrains that open."""
         if self._engine.finishing:
             raise ValueError("回测结束阶段不能下单")
         symbol = self._engine.ensure_symbol(symbol)
         reference = self._engine.last_prices.get(symbol)
-        return self._engine.exchange.submit(symbol, side, quantity, self.now, reference, limit_price)
+        return self._engine.exchange.submit(
+            symbol, side, quantity, self.now, reference, limit_price, price_type=price,
+        )
 
-    def order_all(self, symbol, side):
+    def order_all(self, symbol, side, *, price="open"):
         """Buy the maximum whole lots at the next open, or sell all sellable shares."""
         if self._engine.finishing:
             raise ValueError("回测结束阶段不能下单")
         symbol = self._engine.ensure_symbol(symbol)
         reference = self._engine.last_prices.get(symbol)
-        return self._engine.exchange.submit_all(symbol, side, self.now, reference)
+        return self._engine.exchange.submit_all(symbol, side, self.now, reference, price_type=price)
 
     def cancel(self, order_id):
         return self._engine.exchange.cancel(order_id, self.now)

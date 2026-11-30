@@ -16,7 +16,8 @@ class MatchingEngine:
         self.fills: list[Fill] = []
         self.reports = deque()
 
-    def submit(self, symbol, side, quantity, timestamp, reference_price, limit_price=None, *, allow_fractional=False) -> str:
+    def submit(self, symbol, side, quantity, timestamp, reference_price, limit_price=None, *,
+               allow_fractional=False, price_type="open") -> str:
         if side not in ("buy", "sell"):
             raise ValueError("side 必须是 buy 或 sell")
         if allow_fractional and not isinstance(quantity, int):
@@ -26,8 +27,13 @@ class MatchingEngine:
         price = decimal(limit_price) if limit_price is not None else None
         if price is not None and price <= ZERO:
             raise ValueError("限价必须大于零")
+        if price_type != "open":
+            raise ValueError("首版委托价格类型仅支持 open")
         reference = decimal(reference_price) if reference_price is not None else price
-        order = Order(f"O{len(self.orders) + 1:06d}", symbol, side, quantity, timestamp, reference or ZERO, price)
+        order = Order(
+            f"O{len(self.orders) + 1:06d}", symbol, side, quantity, timestamp,
+            reference or ZERO, price, price_type=price_type,
+        )
         self.orders[order.id] = order
         try:
             if len(self.orders) > 100_000:
@@ -48,20 +54,25 @@ class MatchingEngine:
         self.reports.append(("order", replace(order)))
         return order.id
 
-    def submit_all(self, symbol, side, timestamp, reference_price) -> str:
+    def submit_all(self, symbol, side, timestamp, reference_price, *, price_type="open") -> str:
         """Submit an order whose buy size is resolved from cash at the actual opening price."""
+        if price_type != "open":
+            raise ValueError("首版委托价格类型仅支持 open")
         if side == "sell":
             position = self.account.positions.get(symbol)
             quantity = display_shares(position.available) if position else 0
             if quantity <= 0:
                 raise ValueError("没有可卖持仓")
-            return self.submit(symbol, side, quantity, timestamp, reference_price, allow_fractional=True)
+            return self.submit(
+                symbol, side, quantity, timestamp, reference_price,
+                allow_fractional=True, price_type=price_type,
+            )
         if side != "buy":
             raise ValueError("side 必须是 buy 或 sell")
         reference = decimal(reference_price) if reference_price is not None else None
         order = Order(
             f"O{len(self.orders) + 1:06d}", symbol, side, 0, timestamp,
-            reference or ZERO, sizing="all_cash",
+            reference or ZERO, sizing="all_cash", price_type=price_type,
         )
         self.orders[order.id] = order
         try:

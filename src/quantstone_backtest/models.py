@@ -125,6 +125,7 @@ class Order:
     filled_quantity: int | Decimal = 0
     updated_at: datetime | None = None
     sizing: str = "fixed"
+    price_type: str = "open"
 
 
 @dataclass(frozen=True)

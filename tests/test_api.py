@@ -79,7 +79,7 @@ def test_compile_strategy_without_creating_report(tmp_path):
         response = c.post('/api/strategies/compile', json={'strategy': EXAMPLE}, headers=HEADERS)
         assert response.status_code == 200
         assert response.json()['message'] == '编译通过'
-        assert 'handle_bar' in response.json()['callbacks']
+        assert 'after_trading' in response.json()['callbacks']
         assert c.get('/api/runs').json() == []
         broken = c.post('/api/strategies/compile', json={'strategy': 'def broken('}, headers=HEADERS)
         assert broken.status_code == 422

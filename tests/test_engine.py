@@ -74,6 +74,34 @@ def test_before_after_trading_and_daily_history_in_minute_run():
     assert result['trades'][0]['price'] == '11'
 
 
+def test_after_trading_selection_fills_next_session_at_explicit_open_price():
+    selected = []
+
+    def after(context):
+        if context.now.day == 2:
+            selected.append(context.history(S, 1)[-1].close)
+            context.order_all(S, 'buy', price='open')
+
+    result = Engine(
+        [bar(2, 10, 12), bar(3, 13, 14)],
+        SimpleNamespace(after_trading=after), fees=FREE, initial_cash=2500,
+    ).run()
+
+    assert selected == [D('12')]
+    assert result['orders'][0]['created_at'].startswith('2026-11-02T15:01')
+    assert result['orders'][0]['price_type'] == 'open'
+    assert result['trades'][0]['timestamp'].startswith('2026-11-03T09:30')
+    assert result['trades'][0]['price'] == '13'
+
+
+def test_only_open_execution_price_type_is_supported():
+    def after(context):
+        context.order(S, 'buy', 100, price='close')
+
+    with pytest.raises(ValueError, match='仅支持 open'):
+        Engine([bar(2)], SimpleNamespace(after_trading=after), fees=FREE).run()
+
+
 def test_t_plus_one_and_fee_accounting():
     ids = []
     def handle(c, bars):

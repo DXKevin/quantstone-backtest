@@ -29,8 +29,8 @@ if (textarea && parent) {
   const contextMethods = [
     snippetCompletion("current(${symbol})", {label: "current", type: "method", detail: "最近已完成行情"}),
     snippetCompletion("history(${symbol}, ${count}, ${frequency})", {label: "history", type: "method", detail: "历史行情"}),
-    snippetCompletion("order(${symbol}, ${side}, ${quantity})", {label: "order", type: "method", detail: "提交委托"}),
-    snippetCompletion("order_all(${symbol}, ${side})", {label: "order_all", type: "method", detail: "全仓买入或清仓"}),
+    snippetCompletion("order(${symbol}, ${side}, ${quantity}, price=\"open\")", {label: "order", type: "method", detail: "按下一次开盘价提交委托"}),
+    snippetCompletion("order_all(${symbol}, ${side}, price=\"open\")", {label: "order_all", type: "method", detail: "按下一次开盘价全仓买入或清仓"}),
     snippetCompletion("cancel_order(${order_id})", {label: "cancel_order", type: "method", detail: "撤销委托"}),
     snippetCompletion("set_fees(${})", {label: "set_fees", type: "method", detail: "设置交易费用"}),
     snippetCompletion('set_benchmark("${000300.SH}")', {label: "set_benchmark", type: "method", detail: "设置绩效基准指数"}),

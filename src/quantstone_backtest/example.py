@@ -1,4 +1,7 @@
-EXAMPLE = '''# 示例：策略自行决定交易对象，无需配置股票池或订阅行情。
+EXAMPLE = '''# 示例：盘后选股，委托在下一交易日按开盘价撮合。
+SYMBOL = "000001.SZ"
+
+
 def init(context):
     context.set_benchmark("000300.SH")
     context.set_fees(
@@ -7,21 +10,18 @@ def init(context):
         sell_tax_rate=0.0005,
         transfer_rate=0.00001,
     )
-    context.state.ready = False
     context.state.ordered = False
     context.log("策略初始化")
 
 
 def after_trading(context):
-    context.state.ready = True
-
-
-def handle_bar(context):
-    if not context.state.ready or context.state.ordered:
+    if context.state.ordered:
         return
-    symbol = "000001.SZ"
-    bar = context.current(symbol)
+    # 盘后只能读取已经结束的日 K；这里可替换为自己的选股条件。
+    bar = context.current(SYMBOL, frequency="1d")
     if bar is not None:
-        context.order(symbol, "buy", 100)
+        context.state.selected = [SYMBOL]
+        context.order(SYMBOL, "buy", 100, price="open")
         context.state.ordered = True
+        context.log(f"盘后选中 {SYMBOL}，下一交易日按开盘价买入")
 '''

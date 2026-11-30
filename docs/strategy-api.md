@@ -7,21 +7,17 @@ def init(context):
     context.set_benchmark("000300.SH")
     context.set_fees(commission_rate=0.0003, minimum_commission=5,
                      sell_tax_rate=0.0005, transfer_rate=0.00001)
-    context.state.ready = False
     context.state.ordered = False
 
 
 def after_trading(context):
-    # 可以在此查询当天已完成日线并保存自己的选股结果。
-    context.state.ready = True
-
-
-def handle_bar(context):
-    if not context.state.ready or context.state.ordered:
+    # 盘后读取当天已完成日线，生成选股结果和次日开盘委托。
+    if context.state.ordered:
         return
     symbol = "000001.SZ"
-    if context.current(symbol) is not None:
-        context.order(symbol, "buy", 100)
+    if context.current(symbol, frequency="1d") is not None:
+        context.state.selected = [symbol]
+        context.order(symbol, "buy", 100, price="open")
         context.state.ordered = True
 ```
 
@@ -54,9 +50,11 @@ def handle_bar(context):
 
 `context.history(symbol, count=20, frequency=None)` 返回已完成 Bar 的 tuple。数量不足时返回已有数据，不回填未来数据。分钟任务可以指定 `frequency="1d"`。目前日线任务不加载分钟线；所有任务的分钟历史都不预取开始日前数据。
 
-`context.order(symbol, side, quantity, limit_price=None)` 返回订单编号；普通策略可以忽略返回值。无需预先查询或订阅股票，side 为 `buy/sell`，quantity 单位为股。无 limit_price 时按下一次开盘价尝试成交；有 limit_price 时只在开盘价满足限价时尝试成交。没有已知参考价时需要限价，否则拒单。账户拒绝会保留订单记录和原因，并可在网页订单明细或 `context.orders()` 中查询；参数格式错误直接抛异常，使策略失败。
+`context.order(symbol, side, quantity, limit_price=None, *, price="open")` 返回订单编号；普通策略可以忽略返回值。无需预先查询或订阅股票，side 为 `buy/sell`，quantity 单位为股。`price="open"` 明确表示使用下一次真实开盘价成交，策略不会提前读取该价格。无 limit_price 时在下一次开盘直接尝试成交；有 limit_price 时仍使用实际开盘价，但只有开盘价满足限价才成交。没有已知参考价时需要限价，否则拒单。账户拒绝会保留订单记录和原因，并可在网页订单明细或 `context.orders()` 中查询；参数格式错误直接抛异常，使策略失败。
 
-`context.order_all(symbol, side)` 用于全仓交易。买入股数会按照下一次实际开盘撮合价、交易费用和 A 股 100 股整手规则动态计算，避免跳空高开导致手工估算的委托被拒；卖出时提交该股票的全部可卖持仓，并继续遵守 T+1。公司行动可能产生小数股，全仓卖出可一次清空这些小数股，普通 `order` 仍只接受整数股数。
+`context.order_all(symbol, side, *, price="open")` 用于全仓交易。买入股数会按照下一次实际开盘撮合价、交易费用和 A 股 100 股整手规则动态计算，避免跳空高开导致手工估算的委托被拒；卖出时提交该股票的全部可卖持仓，并继续遵守 T+1。公司行动可能产生小数股，全仓卖出可一次清空这些小数股，普通 `order` 仍只接受整数股数。
+
+日线盘后选股应放在 `after_trading`：此时当天日 K 已经完成，调用 `history/current` 不会看到未来数据；盘后提交的 `price="open"` 委托会等到下一交易日 09:30 的真实开盘事件再撮合。回测最后一个交易日盘后提交的委托没有未来行情，会在任务结束时到期。
 
 首版按需加载以单股票、完整任务区间为缓存单位；策略只能查询模拟时点已完成的部分。最多加载20只不同股票，分钟合计最多500000根、天数×股票数不超过2500。真实数据缺失会明确失败。全市场选股数据接口尚未提供。
 
