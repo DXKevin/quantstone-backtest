@@ -1,11 +1,12 @@
 from pathlib import Path
+from functools import lru_cache
 from datetime import date, datetime, timezone
 import os
 import sqlite3
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .models import DetectionInput, FactorInput, FactorRename, FolderCreate, FolderRename, RunInput
 from .storage import read
@@ -134,37 +135,61 @@ def download(identifier: str, request: Request):
     return FileResponse(path / 'output.parquet', filename=f'factor-{identifier}.parquet')
 
 
+@lru_cache(maxsize=16)
+def section_dates(database, revision):
+    with sqlite3.connect(database) as db:
+        return [r[0] for r in db.execute('SELECT DISTINCT day FROM values_table ORDER BY day')]
+
+
+@lru_cache(maxsize=16)
+def section_snapshot(database, revision, day):
+    # Completed runs are immutable. Cache statistics and sorted rows across pages.
+    with sqlite3.connect(database) as db:
+        db.row_factory = sqlite3.Row
+        rows = [dict(r) for r in db.execute('SELECT * FROM values_table WHERE day=?', (day,))]
+    snapshots = {}
+    for stamp in sorted({r['as_of'] for r in rows}):
+        selected = [r for r in rows if r['as_of'] == stamp]
+        summary = describe(selected)
+        ordered = {order: sorted(selected, key=lambda r: (r['value'] is None,
+                   (r['value'] or 0) * (-1 if order == 'desc' else 1), r['symbol']))
+                   for order in ('asc', 'desc')}
+        snapshots[stamp] = summary, ordered
+    return snapshots
+
+
 @router.get('/api/factor-runs/{identifier}/cross-section')
 def cross_section(identifier: str, request: Request, day: str = '', as_of: str = '',
                   symbol: str = '', order: Literal['asc', 'desc'] = 'desc',
                   page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
-    path = completed(request, identifier)
-    with sqlite3.connect(path / 'results.sqlite') as db:
-        db.row_factory = sqlite3.Row
-        dates = [r[0] for r in db.execute('SELECT DISTINCT day FROM values_table ORDER BY day')]
-        day = day or dates[-1]
-        if day not in dates:
-            raise HTTPException(422, '所选日期没有因子观测')
-        times = [r[0] for r in db.execute('SELECT DISTINCT as_of FROM values_table WHERE day=? ORDER BY as_of', (day,))]
-        as_of = as_of or times[-1]
-        if as_of not in times:
-            raise HTTPException(422, '所选时间没有因子观测')
-        rows = [dict(r) for r in db.execute('SELECT * FROM values_table WHERE day=? AND as_of=?', (day, as_of))]
-    summary = describe(rows)
-    # Rank on the full section before filtering; missing values always come last.
-    rows.sort(key=lambda r: (r['value'] is None, (r['value'] or 0) * (-1 if order == 'desc' else 1), r['symbol']))
+    database = completed(request, identifier) / 'results.sqlite'
+    stat = database.stat()
+    revision = (stat.st_mtime_ns, stat.st_size)
+    dates = section_dates(str(database), revision)
+    day = day or dates[-1]
+    if day not in dates:
+        raise HTTPException(422, '所选日期没有因子观测')
+    snapshots = section_snapshot(str(database), revision, day)
+    times = list(snapshots)
+    as_of = as_of or times[-1]
+    if as_of not in snapshots:
+        raise HTTPException(422, '所选时间没有因子观测')
+    summary, ordered = snapshots[as_of]
+    rows = ordered[order]
     if symbol:
         rows = [r for r in rows if symbol.lower() in (r['symbol']+' '+r.get('name', '')).lower()]
     return dict(day=day, as_of=as_of, dates=dates, times=times, summary=summary,
                 total=len(rows), items=rows[(page-1)*page_size:page*page_size])
 
 
-def calculate_detection(path, horizon, groups):
+def calculate_detection(path, horizon, groups, progress=None):
     """Evaluate one immutable factor run against later adjusted-close returns."""
     try:
         from quantstone_sdk import QuantStoneClient
     except ImportError as exc:
         raise HTTPException(503, '未安装 QuantStone Data SDK，无法读取未来收益标签') from exc
+    progress = progress or (lambda *args: None)
+    progress('读取交易日历与因子值')
     client = QuantStoneClient(os.environ.get('QUANTSTONE_API_URL', 'http://127.0.0.1:8000/api/v1'))
     try:
         calendar_rows = client.read('tushare.cn.stock.trade_cal', exchange='SSE').to_pylist()
@@ -183,6 +208,7 @@ def calculate_detection(path, horizon, groups):
         positions = {day:i for i,day in enumerate(calendar)}
         required_end = max((calendar[min(len(calendar)-1, positions[day]+horizon)]
                             for day in factor_days if day in positions), default=factor_days[-1])
+        progress('读取日线与复权因子')
         daily = client.read('tushare.cn.stock.daily', start=factor_days[0], end=required_end)
         adjustment = client.read('tushare.cn.stock.adj_factor', start=factor_days[0], end=required_end)
         closes = {(row['ts_code'], row['trade_date']): row['close'] for row in daily.select(['ts_code','trade_date','close']).to_pylist()}
@@ -194,7 +220,7 @@ def calculate_detection(path, horizon, groups):
                 value = float(close)*float(factor)
                 if value > 0:
                     prices[key] = value
-        result = calculate(factors, calendar, prices, horizon=horizon, groups=groups)
+        result = calculate(factors, calendar, prices, horizon=horizon, groups=groups, progress=progress)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
@@ -214,20 +240,10 @@ def detection_detail(identifier: str, request: Request):
     return invoke(request.app.state.factors.detection_detail, identifier)
 
 
-@router.post('/api/factor-runs/{identifier}/detections', status_code=201)
+@router.post('/api/factor-runs/{identifier}/detections', status_code=202)
 def create_detection(identifier: str, data: DetectionInput, request: Request):
-    manager = request.app.state.factors
-    path = completed(request, identifier)
-    record = invoke(manager.begin_detection, identifier, data)
-    try:
-        result = calculate_detection(path, data.horizon, data.groups)
-    except HTTPException as exc:
-        manager.fail_detection(record['id'], exc.detail)
-        raise
-    except Exception as exc:
-        manager.fail_detection(record['id'], str(exc))
-        raise
-    return manager.finish_detection(record['id'], result)
+    completed(request, identifier)
+    return invoke(request.app.state.factors.start_detection, identifier, data)
 
 
 @router.get('/api/factor-runs/{identifier}/detection')
@@ -242,6 +258,4 @@ def detection(identifier: str, request: Request,
             if (record['horizon'], record['groups'], record['status']) == (horizon, groups, 'completed'):
                 return manager.detection_detail(record['id'])['result']
     detail = create_detection(identifier, DetectionInput(horizon=horizon, groups=groups), request)
-    result = detail['result']
-    result['detection_id'] = detail['id']
-    return result
+    return JSONResponse(detail, status_code=202)

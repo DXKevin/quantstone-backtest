@@ -29,8 +29,14 @@ class Research:
         self.detections.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.active = {}
+        self.active_detections = {}
         self.closed = False
         for path in self.runs.glob('*/run.json'):
+            row = read(path)
+            if row['status'] == 'running':
+                row.update(status='interrupted', finished_at=now())
+                write(path, row)
+        for path in self.detections.glob('*/detection.json'):
             row = read(path)
             if row['status'] == 'running':
                 row.update(status='interrupted', finished_at=now())
@@ -392,6 +398,42 @@ class Research:
             write(path / 'detection.json', row)
             return row
 
+    def start_detection(self, run_identifier, config):
+        with self.lock:
+            if self.closed:
+                raise ValueError('服务正在关闭')
+            # Repeated clicks/re-entry attach to the existing active task.
+            for item in self.detection_history(run_identifier):
+                if item['status'] == 'running':
+                    return item
+            row = self.begin_detection(run_identifier, config)
+            path = self.detections / row['id']
+            try:
+                with (path / 'normal.log').open('ab') as out, (path / 'error.log').open('ab') as err:
+                    process = subprocess.Popen([sys.executable, '-u', '-m',
+                        'quantstone_factor.detection_worker', str(path), str(self.runs / run_identifier)],
+                        stdout=out, stderr=err, start_new_session=True)
+            except OSError as exc:
+                return self.fail_detection(row['id'], str(exc))
+            self.active_detections[row['id']] = process
+            threading.Thread(target=self._watch_detection, args=(row['id'], process), daemon=True).start()
+            return row
+
+    def _watch_detection(self, identifier, process):
+        process.wait()
+        with self.lock:
+            path = self.detections / identifier
+            row = read(path / 'detection.json')
+            if row['status'] == 'running':
+                if process.returncode == 0 and (path / 'result.json').exists():
+                    row.update(status='completed', finished_at=now(),
+                               metrics=self.detection_metrics(read(path / 'result.json')))
+                else:
+                    row.update(status='failed', finished_at=now(),
+                               error=tail(path / 'error.log') or '检测进程异常退出')
+                write(path / 'detection.json', row)
+            self.active_detections.pop(identifier, None)
+
     def finish_detection(self, identifier, result):
         with self.lock:
             path = self.path(self.detections, identifier)
@@ -416,7 +458,9 @@ class Research:
         with self.lock:
             path = self.path(self.detections, identifier)
             row = read(path / 'detection.json')
-            if (path / 'result.json').exists():
+            if (path / 'progress.json').exists():
+                row['progress'] = read(path / 'progress.json')
+            if row['status'] == 'completed' and (path / 'result.json').exists():
                 row['result'] = read(path / 'result.json')
             row['logs'] = {level: tail(path / f'{level}.log')
                            for level in ['normal', 'warning', 'error']}
@@ -425,5 +469,19 @@ class Research:
     def close(self):
         with self.lock:
             self.closed = True
+            for identifier, process in list(self.active_detections.items()):
+                path = self.detections / identifier
+                row = read(path / 'detection.json')
+                row.update(status='interrupted', finished_at=now())
+                write(path / 'detection.json', row)
+                if process.poll() is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                        process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait()
+                    except ProcessLookupError:
+                        pass
             for identifier in list(self.active):
                 self.cancel(identifier)

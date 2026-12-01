@@ -310,6 +310,13 @@ def compute(c):
     sdk = types.ModuleType('quantstone_sdk')
     sdk.QuantStoneClient = Labels
     monkeypatch.setitem(sys.modules, 'quantstone_sdk', sdk)
+    # This test covers diagnostic results/history with an in-process SDK fixture.
+    # Process isolation and asynchronous HTTP behavior are tested separately below.
+    def fixture_start(self, identifier, config):
+        from quantstone_factor.api import calculate_detection
+        record = self.begin_detection(identifier, config)
+        return self.finish_detection(record['id'], calculate_detection(self.runs / identifier, config.horizon, config.groups))
+    monkeypatch.setattr(Research, 'start_detection', fixture_start)
     with TestClient(create_app(tmp_path/'runs',data_source='demo')) as client:
         manager=client.app.state.factors
         factor=manager.save(FactorInput(name='detect',code=code))
@@ -317,7 +324,7 @@ def compute(c):
         assert wait(manager,run['id'])['status']=='completed'
         url=f"/api/factor-runs/{run['id']}/detections"
         first=client.post(url,headers=headers,json={'horizon':1,'groups':3})
-        assert first.status_code==201,first.text
+        assert first.status_code==202,first.text
         first_record=first.json()
         assert first_record['status']=='completed'
         assert first_record['record_number']==1
@@ -328,7 +335,7 @@ def compute(c):
         assert first_record['result']['methodology_version']==2
         calls=Labels.calls
         second=client.post(url,headers=headers,json={'horizon':1,'groups':3})
-        assert second.status_code==201,second.text
+        assert second.status_code==202,second.text
         second_record=second.json()
         assert second_record['id']!=first_record['id']
         assert second_record['record_number']==2
@@ -465,4 +472,66 @@ def test_factor_record_numbers_backfill_and_survive_restart(tmp_path):
     manager=Research(tmp_path)
     assert manager.next_record_number('C')==4
     assert read(path/'detection.json')['record_number']==1
+    manager.close()
+
+
+def test_section_paging_reuses_snapshot(tmp_path, monkeypatch):
+    import quantstone_factor.api as api
+    with TestClient(create_app(tmp_path/'runs', data_source='demo')) as client:
+        manager = client.app.state.factors
+        factor = manager.save(FactorInput(name='cache', code=CODE))
+        run = manager.run(factor['id'], RunInput(start='2026-01-05', end='2026-01-06'))
+        assert wait(manager, run['id'])['status'] == 'completed'
+        url = f"/api/factor-runs/{run['id']}/cross-section"
+        first = client.get(url, params={'day':'2026-01-05','page_size':1}).json()
+        def unexpected(*args):
+            raise AssertionError('pagination recomputed statistics')
+        monkeypatch.setattr(api, 'describe', unexpected)
+        second = client.get(url, params={'day':'2026-01-05','page_size':1,'page':2}).json()
+        assert first['summary'] == second['summary']
+        assert first['items'][0]['symbol'] != second['items'][0]['symbol']
+        assert second['total'] == 2
+
+
+def test_detection_background_does_not_block_api(tmp_path, monkeypatch):
+    import subprocess
+    import quantstone_factor.research as research
+    original = subprocess.Popen
+    with TestClient(create_app(tmp_path/'runs', data_source='demo')) as client:
+        manager = client.app.state.factors
+        factor = manager.save(FactorInput(name='async', code=CODE))
+        run = manager.run(factor['id'], RunInput(start='2026-01-05', end='2026-01-06'))
+        assert wait(manager, run['id'])['status'] == 'completed'
+        def slow_process(command, **kwargs):
+            assert 'quantstone_factor.detection_worker' in command
+            directory = command[-2]
+            script = "import time,json,pathlib;time.sleep(2);pathlib.Path(" + repr(directory) + ", 'result.json').write_text(json.dumps({'mean_ic':0.2}))"
+            return original([sys.executable, '-c', script], **kwargs)
+        monkeypatch.setattr(research.subprocess, 'Popen', slow_process)
+        headers={'X-Quantstone-Client':'workbench'}
+        url=f"/api/factor-runs/{run['id']}/detections"
+        started=time.monotonic()
+        response=client.post(url, headers=headers, json={'horizon':1,'groups':2})
+        assert response.status_code == 202
+        record=response.json()
+        assert record['status']=='running'
+        assert client.get('/api/factors').status_code==200
+        assert client.get('/strategies').status_code==200
+        assert time.monotonic()-started < 1.5
+        assert client.post(url, headers=headers, json={'horizon':1,'groups':2}).json()['id']==record['id']
+        assert client.get(url).json()[0]['status']=='running'
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            detail=client.get('/api/factor-detections/'+record['id']).json()
+            if detail['status']!='running': break
+            time.sleep(.05)
+        assert detail['status']=='completed'
+        assert detail['result']['mean_ic']==.2
+
+
+def test_detection_restart_marks_orphan_interrupted(tmp_path):
+    directory=tmp_path/'factor-detections'/('a'*32)
+    write(directory/'detection.json',dict(id='a'*32,status='running',created_at='2026-01-01'))
+    manager=Research(tmp_path)
+    assert manager.detection_detail('a'*32)['status']=='interrupted'
     manager.close()

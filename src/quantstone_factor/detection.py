@@ -44,7 +44,7 @@ def _return(prices, symbol, start, end):
     return last/first-1
 
 
-def calculate(factors, calendar, prices, *, horizon=20, groups=10):
+def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None):
     """Calculate diagnostics from factor tuples and adjusted-close price mapping.
 
     factors: iterable of (day, symbol, value), with at most one selected observation
@@ -61,9 +61,12 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10):
         if value is not None and math.isfinite(float(value)):
             sections[_day(day)].append((str(symbol), float(value)))
 
+    progress = progress or (lambda *args: None)
     ic, period_means = [], [[] for _ in range(groups)]
     excluded_horizon = excluded_prices = 0
-    for day in sorted(sections):
+    for count, day in enumerate(sorted(sections), 1):
+        if count == 1 or count % 20 == 0 or count == len(sections):
+            progress("计算 Rank IC", count, len(sections))
         position = location.get(day)
         if position is None or position + 1 >= len(calendar):
             continue
@@ -119,6 +122,8 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10):
     group_returns, rebalances, turnovers = [], [], []
     stale_marks = missing_entries = 0
     for position in range(first, end+1):
+        if position == first or (position-first) % 20 == 0 or position == end:
+            progress("计算分组组合", position-first+1, end-first+1)
         day = calendar[position]
         previous = list(net_values)
         if position > first:
