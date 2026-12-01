@@ -59,6 +59,12 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         snapshot = read(tmp_path / 'factor-runs' / run['id'] / 'config.json')
         assert snapshot['code'] == CODE
         assert snapshot['hashes']['factor.py']
+        section = client.get(f"/api/factor-runs/{run['id']}/cross-section?day=2026-01-05").json()
+        assert section['summary']['valid'] == 1
+        assert section['summary']['missing'] == 1
+        assert section['items'][0]['rank'] == 1
+        assert section['items'][1]['rank'] is None
+        assert client.get(f"/api/factor-runs/{run['id']}/cross-section?day=2026-01-04").status_code == 422
 
 
 @pytest.mark.parametrize('change, message', [
@@ -117,3 +123,46 @@ pq.write_table(pa.Table.from_pylist([dict(symbol='000001.SZ',as_of='2026-01-05T0
         assert read(manager.runs/run['id']/'config.json')['hashes']['program']
     finally:
         manager.close()
+
+
+def test_section_ties_missing_and_quantiles():
+    from quantstone_factor.analysis import describe
+    rows = [dict(symbol=str(i), value=v) for i,v in enumerate([0., 1., 1., 3., None])]
+    result = describe(rows)
+    assert result['valid'] == 4
+    assert result['median'] == 1
+    assert result['p10'] == pytest.approx(.3)
+    assert result['p90'] == pytest.approx(2.4)
+    assert rows[1]['rank'] == rows[2]['rank'] == 2.5
+    assert rows[1]['group'] == rows[2]['group']
+    assert rows[3]['rank'] == 1
+    assert rows[4]['rank'] is None
+    assert sum(g['count'] for g in result['groups']) == 4
+    assert sum(b['count'] for b in result['distribution']) == 4
+    assert describe([dict(symbol='a',value=None)])['median'] is None
+
+
+def test_section_keeps_observation_times_separate_and_rank_before_search(tmp_path):
+    code = '''
+def compute(c):
+    c.emit([dict(symbol=s,name='fixture '+s,as_of=t,available_at=t,value=v) for s,t,v in [
+      ('A','2026-01-05T10:00:00+08:00',100),
+      ('A','2026-01-05T15:00:00+08:00',1),
+      ('B','2026-01-05T15:00:00+08:00',2),
+    ]])
+'''
+    with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
+        manager = client.app.state.factors
+        f = manager.save(FactorInput(name='fixture',code=code,display_format='percent'))
+        run = manager.run(f['id'],RunInput(start='2026-01-05',end='2026-01-05'))
+        assert wait(manager,run['id'])['display_format'] == 'percent'
+        url = f"/api/factor-runs/{run['id']}/cross-section"
+        response = client.get(url,params={'symbol':'fixture A'}).json()
+        assert response['summary']['rows'] == 2
+        assert response['total'] == 1
+        assert response['items'][0]['rank'] == 2
+        assert response['items'][0]['name'] == 'fixture A'
+        assert len(response['times']) == 2
+        morning = client.get(url,params={'as_of':response['times'][0]}).json()
+        assert morning['summary']['mean'] == 100
+        assert morning['summary']['rows'] == 1

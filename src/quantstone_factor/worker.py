@@ -37,9 +37,9 @@ class Context:
         if not rows:
             return
         # Raw strings retain original timezone information for strict validation.
-        normalized = [dict(symbol=str(r['symbol']), as_of=str(r['as_of']), available_at=str(r['available_at']),
+        normalized = [dict(symbol=str(r['symbol']), name=str(r.get('name') or ''), as_of=str(r['as_of']), available_at=str(r['available_at']),
                            value=None if r['value'] is None else float(r['value'])) for r in rows]
-        schema = pa.schema([('symbol', pa.string()), ('as_of', pa.string()), ('available_at', pa.string()), ('value', pa.float64())])
+        schema = pa.schema([('symbol', pa.string()), ('name', pa.string()), ('as_of', pa.string()), ('available_at', pa.string()), ('value', pa.float64())])
         table = pa.Table.from_pylist(normalized, schema=schema)
         if self.writer is None:
             self.writer = pq.ParquetWriter(self.path / 'output.parquet', schema)
@@ -61,12 +61,14 @@ def validate(path, config):
     columns = ['symbol', 'as_of', 'available_at', 'value']
     if not set(columns).issubset(parquet.schema_arrow.names):
         raise ValueError('因子结果必须包含 symbol、as_of、available_at、value')
+    if 'name' in parquet.schema_arrow.names:
+        columns.append('name')
     start, end = date.fromisoformat(config['start']), date.fromisoformat(config['end'])
     count = missing = 0
     mean = m2 = 0.0
     low = high = None
     with sqlite3.connect(path / 'results.sqlite') as db:
-        db.execute('CREATE TABLE values_table(symbol TEXT, as_of TEXT, available_at TEXT, day TEXT, value REAL, UNIQUE(symbol,as_of))')
+        db.execute('CREATE TABLE values_table(symbol TEXT, as_of TEXT, available_at TEXT, day TEXT, value REAL, name TEXT, UNIQUE(symbol,as_of))')
         db.execute('CREATE INDEX values_day ON values_table(day,symbol)')
         for batch in parquet.iter_batches(batch_size=10000, columns=columns):
             output = []
@@ -97,9 +99,9 @@ def validate(path, config):
                     missing += 1
                 count += 1
                 output.append((symbol, as_of.astimezone(ZoneInfo('UTC')).isoformat(),
-                               available.astimezone(ZoneInfo('UTC')).isoformat(), str(day), value))
+                               available.astimezone(ZoneInfo('UTC')).isoformat(), str(day), value, str(row.get('name') or '')))
             try:
-                db.executemany('INSERT INTO values_table VALUES (?,?,?,?,?)', output)
+                db.executemany('INSERT INTO values_table VALUES (?,?,?,?,?,?)', output)
             except sqlite3.IntegrityError as exc:
                 raise ValueError('同一股票与观测时点存在重复因子值') from exc
             write(path / 'progress.json', dict(stage='validating', completed=count, total=parquet.metadata.num_rows))

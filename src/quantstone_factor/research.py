@@ -110,6 +110,7 @@ class Research:
             snapshot = dict(factor, **config.model_dump(mode='json'), protocol=1, hashes=hashes)
             write(path / 'config.json', snapshot)
             row = dict(id=run_id, factor_id=identifier, name=factor['name'], status='running',
+                       display_format=factor.get('display_format', 'number'),
                        start=snapshot['start'], end=snapshot['end'], created_at=now())
             write(path / 'run.json', row)
             try:

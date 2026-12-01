@@ -41,6 +41,7 @@ class FactorInput(BaseModel):
     code: str = Field(default=TEMPLATE, max_length=500000)
     executable: str = ''
     params: dict = Field(default_factory=lambda: {'input_path': ''})
+    display_format: Literal['number', 'percent'] = 'number'
 
     @model_validator(mode='after')
     def valid(self):
