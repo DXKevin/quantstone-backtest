@@ -206,3 +206,6 @@
 @media(max-width:1050px){.detection-group-layout{grid-template-columns:1fr}}
 @media(max-width:650px){#factor-detection .section-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#factor-detection .detection-controls{gap:10px}#detection-history-toggle{margin-left:0}}
 @media(prefers-reduced-motion:reduce){.detection-placeholder.running .record-spinner{animation:none}}
+
+/* 具体计算记录保留返回入口，隐藏工作区级导航。 */
+.factor-page:has(#factor-result:not([hidden])) .factor-workspace-tabs{display:none}
