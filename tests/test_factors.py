@@ -61,6 +61,10 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         rows = client.get(f"/api/factor-runs/{run['id']}/values?day=2026-01-05&page_size=1&page=2").json()
         assert rows['total'] == 2
         assert rows['items'][0]['value'] is None
+        matches = client.get(f"/api/factor-runs/{run['id']}/values", params={'symbol': '000001.sZ'}).json()
+        assert matches['total'] == 2
+        assert {r['day'] for r in matches['items']} == {'2026-01-05', '2026-01-06'}
+        assert client.get(f"/api/factor-runs/{run['id']}/values", params={'symbol': '%'}).json()['total'] == 0
         assert client.get(f"/api/factor-runs/{run['id']}/download").content[:4] == b'PAR1'
         assert len(client.get(f"/api/factors/{factor['id']}/runs").json()) == 1
         history = client.get(f"/api/factors/{factor['id']}/runs").json()[0]

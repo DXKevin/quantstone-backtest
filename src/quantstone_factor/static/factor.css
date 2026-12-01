@@ -256,3 +256,13 @@
 #detection-group-legend button[aria-pressed="false"]{opacity:.4;text-decoration:line-through}
 #detection-group-legend button:hover{background:#edf1f7}
 #detection-group-legend button:focus-visible{outline:2px solid #547cb8;outline-offset:1px}
+
+/* Shared data analysis: whole-period coverage and one scoped detail view. */
+#factor-section #factor-metrics{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(210px,1.5fr)}
+#factor-section #factor-metrics>div{padding:10px 12px}
+#factor-section #factor-metrics strong{font-size:16px;margin-top:4px}
+#factor-section #factor-metrics>div:last-child strong{font-size:14px}
+#factor-section .section-metrics{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+#factor-section .factor-charts h3{font-size:14px;line-height:22px;margin-bottom:8px}
+#factor-daily tr{cursor:pointer}#factor-daily tr:hover{background:#edf3fc}
+@media(max-width:900px){#factor-section #factor-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -117,7 +117,7 @@ def values(identifier: str, request: Request, day: str = '', symbol: str = '', p
     filters, args = [], []
     for key, value in [('day', day), ('symbol', symbol)]:
         if value:
-            filters.append(key+'=?')
+            filters.append("instr(lower(symbol || ' ' || COALESCE(name,'')), lower(?)) > 0" if key == 'symbol' else key+'=?')
             args.append(value)
     where = (' WHERE '+' AND '.join(filters)) if filters else ''
     with sqlite3.connect(path / 'results.sqlite') as db:
