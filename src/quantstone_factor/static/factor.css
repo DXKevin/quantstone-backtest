@@ -291,3 +291,12 @@
 .factor-page #factor-result .result-titlebar .result-tabs button{padding:9px 0;font-size:13px}
 .factor-page #factor-result .result-titlebar .secondary{padding:5px 10px}
 #factor-result:has(#factor-result-content[hidden]) .result-tabs{display:none!important}
+
+/* Keep scope controls beside the statistics they select. */
+#factor-section .data-summary{background:#fff;border:1px solid #dce1e8;margin-bottom:10px}
+#factor-section .data-summary #factor-metrics{border:0;border-bottom:1px solid #edf0f4;margin:0;padding:8px 0}
+#factor-section .data-scope-row{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:8px 12px}
+#factor-section .data-scope-row .factor-toolbar{margin:0;gap:6px;flex:none}
+#factor-section .data-scope-row .factor-toolbar strong{font-size:13px;margin-right:2px}
+#factor-section .data-scope-row .section-metrics{border:0;margin:0;padding:0;gap:5px 0}
+#factor-section .data-scope-row .section-metrics>div{padding:0 10px}
