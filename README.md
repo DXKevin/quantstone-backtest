@@ -107,7 +107,7 @@ npm run build:web
 
 仓库与项目根目录为 `quantstone-research`。现有回测模块保留 Python 导入名 `quantstone_backtest` 和发行包名 `quantstone-backtest`，新增平台启动命令 `quantstone-research`，原启动命令继续可用。此次只更名平台，不迁移模块内部结构。
 
-已有部署迁移后，旧目录可保留为新目录的符号链接，使历史任务中记录的绝对路径继续有效。用户服务使用 `quantstone-research.service`，部署模板见 `deploy/quantstone-research.service`。
+已有部署迁移后，应先更新历史任务中仍用于运行的绝对路径，再移除旧目录兼容链接。历史错误日志中的旧路径作为当时执行环境的审计信息保留。用户服务使用 `quantstone-research.service`，部署模板见 `deploy/quantstone-research.service`。
 
 使用默认的 `~/project/quantstone-research` 目录时，可安装用户服务：
 
@@ -117,4 +117,4 @@ systemctl --user daemon-reload
 systemctl --user enable --now quantstone-research.service
 ```
 
-使用其他目录时先修改模板路径；启动前停止占用8010端口的旧服务。保留旧路径兼容链接期间，不要在旧路径重复启动服务。
+使用其他目录时先修改模板路径；启动前停止占用8010端口的旧服务。

@@ -293,7 +293,7 @@ npm run build:web
 
 - 平台和主仓库更名为 quantstone-research，共用一个 Git 仓库与 Web。已有回测 Python 包/发行包 quantstone_backtest / quantstone-backtest 保留兼容，新增 quantstone-research 启动命令。
 - 因子研究 quantstone-factor、独立因子库 quantstone-factorlib 为已确认的模块方向，尚未实现；quantstone-data 仍为独立原始数据基础设施。因子库正式数据不要求写回数据项目。
-- 本地旧目录保留指向新目录的兼容符号链接，旧任务辅助模块绝对路径与检查点不批量重写。服务使用新目录启动，端口8010保持不变。
+- 历史任务中用于运行的策略辅助模块路径已迁移到新目录；历史错误堆栈中的旧路径作为审计文本保留。旧目录兼容符号链接已移除，服务使用新目录启动，端口8010保持不变。
 - GitHub 已由用户更名，origin 使用 ssh://git@ssh.github.com:443/DXKevin/quantstone-research.git；用户服务 quantstone-research.service 使用仓库 deploy/ 下持久化模板，替代旧临时服务。
 - 迁移时校验774个私有文件哈希全部一致；服务可读取4个策略、80份回测记录及2个模拟盘。151项Python测试通过，包含此前实时成交API测试；此前TestClient阻塞在宿主环境未重现。TypeScript检查和构建通过。
 - 隔离浏览器冒烟通过：策略创建、编译预览、正式报告、图表网格、明细、Excel及响应式布局；未写入实际策略与报告目录。
