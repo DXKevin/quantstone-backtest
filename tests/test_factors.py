@@ -406,3 +406,33 @@ def test_detection_missing_future_price_does_not_change_initial_group():
     assert result['valuation_missing_samples'] == 1
     assert result['group_mean_returns'][0] == pytest.approx(.2)
     assert result['excluded_prices'] == 1
+
+
+def test_factor_turnover_accounts_for_weight_drift_and_excludes_initial():
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    days = [date(2026,1,5)+timedelta(days=i) for i in range(4)]
+    factors = [(day,s,i) for day in days[:3] for i,s in enumerate('ABCD')]
+    prices = {(s,d):100 for s in 'ABCD' for d in days}
+    for d in days[1:]: prices[('A',d)] = 200
+    result = calculate(factors,days,prices,horizon=1,groups=2)
+    assert result['group_turnover'][0]['initial']
+    assert result['group_turnover'][0]['values'] == [1,1]
+    # Unchanged membership still needs rebalancing from 2/3,1/3 to 1/2,1/2.
+    assert result['group_turnover'][1]['values'][0] == pytest.approx(1/6)
+    assert result['group_turnover_mean'][0] == pytest.approx(1/12)
+    assert result['group_turnover_annualized'][0] == pytest.approx((1/6)*252/3)
+    assert result['group_turnover_mean'][1] == 0
+    once = calculate(factors[:4],days,prices,horizon=2,groups=2)
+    assert once['group_turnover_mean'] == [None,None]
+    assert once['group_turnover_annualized'] == [None,None]
+
+
+def test_factor_turnover_complete_replacement():
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    days = [date(2026,1,5)+timedelta(days=i) for i in range(3)]
+    factors = [(day,s,i if day == days[0] else 3-i) for day in days[:2] for i,s in enumerate('ABCD')]
+    prices = {(s,d):100+j*i for j,s in enumerate('ABCD') for i,d in enumerate(days)}
+    result = calculate(factors,days,prices,horizon=1,groups=2)
+    assert result['group_turnover_mean'] == pytest.approx([1,1])

@@ -116,7 +116,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10):
     holdings = [[] for _ in range(groups)]
     cash = list(net_values)
     curves = [dict(date=str(calendar[first]), values=list(net_values))]
-    group_returns, rebalances = [], []
+    group_returns, rebalances, turnovers = [], [], []
     stale_marks = missing_entries = 0
     for position in range(first, end+1):
         day = calendar[position]
@@ -141,13 +141,29 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10):
                     buckets[min(groups-1, index*groups//len(ordered))].append((symbol, price))
                 else:
                     missing_entries += 1
+            turnover_values = []
             for i, bucket in enumerate(buckets):
+                equity = net_values[i]
+                before = {symbol: qty*price/equity for symbol,qty,price in holdings[i]} if equity else {}
+                after = {symbol: 1/len(bucket) for symbol,_ in bucket}
+                old_cash = cash[i]/equity if equity else 1.0
+                new_cash = 0.0 if bucket else 1.0
+                # One-way reallocated capital, including cash as an asset.
+                turnover_values.append((sum(abs(after.get(symbol,0)-before.get(symbol,0))
+                                            for symbol in before.keys() | after.keys())
+                                        + abs(new_cash-old_cash))/2)
                 holdings[i] = [[symbol, net_values[i]/len(bucket)/price, price] for symbol, price in bucket]
                 cash[i] = 0.0 if bucket else net_values[i]
+            turnovers.append(dict(date=str(day), initial=not rebalances, values=turnover_values))
             rebalances.append(str(day))
     periods = len(group_returns)
     annualized = [value**(252/periods)-1 if periods and value > 0 else None for value in net_values]
+    regular_turnover = [row['values'] for row in turnovers if not row['initial']]
     return dict(
+        turnover_convention='half_l1_including_cash_excluding_initial',
+        group_turnover=turnovers,
+        group_turnover_mean=[statistics.fmean(row[i] for row in regular_turnover) if regular_turnover else None for i in range(groups)],
+        group_turnover_annualized=[sum(row[i] for row in regular_turnover)*252/periods if regular_turnover and periods else None for i in range(groups)],
         horizon=horizon, groups=groups, direction=direction,
         methodology_version=2, group_return_horizon=horizon, rebalance_dates=rebalances,
         valuation_missing_samples=stale_marks, entry_missing_samples=missing_entries,
