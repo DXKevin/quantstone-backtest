@@ -95,3 +95,29 @@ def test_daily_prepare_finishes_sdk_reads_before_dynamic_stock_access():
     data.validate_day(symbol, day)
     assert data.load_benchmark("000300.SH")[0]["close"] == "4000"
     data.security_name_resolver()
+
+
+def test_incremental_preload_is_bounded_and_new_symbol_history_is_scoped():
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+    from quantstone_backtest.config import RunConfig
+    from quantstone_backtest.demand_data import DemandData
+    from quantstone_backtest.data import FACTORS, LIMITS, INDEX_DAILY
+    calls = []
+    class Client:
+        def read(self, dataset, **kwargs):
+            calls.append((dataset, kwargs))
+            return pa.table({'ts_code': [], 'trade_date': []})
+    data = DemandData.__new__(DemandData)
+    data.config = RunConfig(strategy='def init(c): pass', source='sdk', start='2026-12-01', end='2026-12-01')
+    data.client = Client()
+    data.daily_client = SharedDailyData(data.client)
+    data.status = SimpleNamespace(basic={}, suspensions={})
+    data.security_name_resolver = lambda: None
+    data.prepare(history_start=date(2020, 1, 1))
+    market = [kwargs for dataset, kwargs in calls if dataset in {DAILY, FACTORS, LIMITS, INDEX_DAILY}]
+    assert len(market) == 4
+    assert all(k['start'] == date(2026, 12, 1)-timedelta(days=45) for k in market)
+    data.daily_client.read(DAILY, start=date(2019, 11, 17), end=date(2026, 12, 1), ts_code='000001.SZ')
+    assert calls[-1][1]['ts_code'] == '000001.SZ'
+    assert len(data.daily_client.tables) == 4

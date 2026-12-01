@@ -9,6 +9,7 @@ class SharedDailyData:
 
     def __init__(self, client):
         self.client = client
+        self.symbol_fallback = False
         self.tables = {}
         self.indexes = {}
         self.locks = {}
@@ -43,6 +44,8 @@ class SharedDailyData:
             return self.client.read(dataset, start=start, end=end, **filters)
         with self.guard:
             key = next((k for k in self.tables if k[0] == dataset and k[1] <= start and k[2] >= end), None)
+        if key is None and self.symbol_fallback:
+            return self.client.read(dataset, start=start, end=end, **filters)
         if key is None:
             key = self.preload(dataset, start, end)
         offset, count = self.indexes[key].get(symbol, (0, 0))

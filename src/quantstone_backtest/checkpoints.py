@@ -14,7 +14,7 @@ from uuid import uuid4
 import cloudpickle
 
 
-def identity(config):
+def identity_parts(config):
     values = config.model_dump(mode="json", exclude={
         "name", "end", "strategy_id", "simulation_id", "simulation_next_after",
     })
@@ -23,7 +23,13 @@ def identity(config):
         "data.py", "demand_data.py", "config.py", "strategy_modules.py", "security_names.py", "data_quality.py", "shared_data.py",
     ))
     from .strategy_modules import modules_fingerprint
-    return hashlib.sha256(json.dumps(values, sort_keys=True).encode() + code + modules_fingerprint() + sys.version.encode()).hexdigest()
+    return {"配置或策略代码": hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest(),
+            "引擎实现": hashlib.sha256(code).hexdigest(),
+            "策略辅助模块": modules_fingerprint().hex(), "Python环境": sys.version}
+
+
+def identity(config):
+    return hashlib.sha256(json.dumps(identity_parts(config), sort_keys=True).encode()).hexdigest()
 
 
 def validate_strategy_state(engine):
@@ -68,7 +74,7 @@ def save_checkpoint(path, engine, config):
     try:
         for key in transient:
             setattr(engine, key, None)
-        payload = {"identity": identity(config), "engine": engine, "random": random.getstate()}
+        payload = {"identity_parts": identity_parts(config), "identity": identity(config), "engine": engine, "random": random.getstate()}
         numpy = sys.modules.get("numpy")
         if numpy is not None:
             payload["numpy_random"] = numpy.random.get_state()
@@ -81,7 +87,7 @@ def save_checkpoint(path, engine, config):
         temporary.unlink(missing_ok=True)
 
 
-def restore_checkpoint(path, config, data, progress, next_after):
+def restore_checkpoint(path, config, data, progress, next_after, prepare=None):
     if not path.exists():
         return None
     from .strategy_modules import configure_strategy_imports
@@ -89,7 +95,10 @@ def restore_checkpoint(path, config, data, progress, next_after):
     with path.open("rb") as stream:
         payload = cloudpickle.load(stream)
     if payload["identity"] != identity(config):
-        return None
+        old = payload.get("identity_parts")
+        changed = [key for key, value in identity_parts(config).items() if not old or old.get(key) != value]
+        reason = "、".join(changed) if old else "旧版检查点，无法核对兼容性"
+        raise ValueError(f"检查点不兼容：{reason}")
     engine = payload["engine"]
     namespace = getattr(engine.strategy, "_namespace", None)
     if namespace is not None:
@@ -102,6 +111,8 @@ def restore_checkpoint(path, config, data, progress, next_after):
             engine.strategy._namespace = functions[0].__globals__
     if engine.now.date() > next_after:
         return None
+    if prepare is not None:
+        prepare()
     # All objects below are runtime-only; account/order/context references stay intact.
     engine.sessions = [day for day in data.bundle.sessions if day > engine.now.date()]
     if not engine.sessions:

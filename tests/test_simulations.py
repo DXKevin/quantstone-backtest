@@ -330,3 +330,18 @@ def test_incompatible_checkpoint_falls_back_explicitly(tmp_path):
     result = read_json(tmp_path / 'result.json')
     assert result['execution']['mode'] == 'replay'
     assert any('检查点恢复不可用' in row['message'] for row in result['warnings'])
+
+
+def test_checkpoint_mismatch_explains_reason_before_preparing_market_data(tmp_path):
+    from datetime import date
+    import cloudpickle
+    from quantstone_backtest.checkpoints import identity, identity_parts, restore_checkpoint
+    from quantstone_backtest.config import RunConfig
+    config = RunConfig.model_validate(source_run()['config'])
+    path = tmp_path / 'resume.pkl'
+    path.write_bytes(cloudpickle.dumps({'identity': identity(config), 'identity_parts': identity_parts(config)}))
+    changed = config.model_copy(update={'strategy': 'def init(c): pass'})
+    def forbidden():
+        raise AssertionError('Prepared data for an incompatible checkpoint')
+    with pytest.raises(ValueError, match='配置或策略代码'):
+        restore_checkpoint(path, changed, None, None, date(2026, 11, 4), prepare=forbidden)

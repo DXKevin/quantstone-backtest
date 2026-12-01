@@ -62,3 +62,17 @@ def test_strategy_directory_takes_part_in_module_resolution(tmp_path, monkeypatc
     monkeypatch.setenv('QUANTSTONE_STRATEGY_DIRECTORY', str(tmp_path))
     from quantstone_backtest.strategy_modules import module_directories
     assert module_directories() == (tmp_path,)
+
+
+def test_editable_entry_does_not_invalidate_frozen_strategy(tmp_path, monkeypatch):
+    from quantstone_backtest.checkpoints import identity
+    from quantstone_backtest.config import RunConfig
+    monkeypatch.delenv('QUANTSTONE_STRATEGY_PATH', raising=False)
+    monkeypatch.setenv('QUANTSTONE_STRATEGY_DIRECTORY', str(tmp_path))
+    config = RunConfig(strategy='def handle_bar(c): pass', start='2026-11-02', end='2026-11-03')
+    (tmp_path / 'strategy.py').write_text(config.strategy)
+    before = identity(config)
+    (tmp_path / 'strategy.py').write_text('def handle_bar(c): c.log("editor draft")')
+    assert identity(config) == before
+    assert identity(config.model_copy(update={'end': '2026-11-04'})) == before
+    assert identity(config.model_copy(update={'strategy': 'def init(c): pass'})) != before

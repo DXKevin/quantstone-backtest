@@ -106,9 +106,9 @@ def run(directory: Path):
     if next_after is not None and (directory / "resume.pkl").exists():
         incremental = config.model_copy(update={"start": next_after + timedelta(days=1) if config.source == "sdk" else config.start})
         data = DemandData(incremental, client, warning_sink)
-        data.prepare(progress, history_start=config.start)
         try:
-            engine = restore_checkpoint(directory / "resume.pkl", config, data, progress_callback, next_after)
+            engine = restore_checkpoint(directory / "resume.pkl", config, data, progress_callback, next_after,
+                                        prepare=lambda: data.prepare(progress, history_start=config.start))
         except (EOFError, OSError, TypeError, AttributeError, ImportError, ValueError, pickle.UnpicklingError) as exc:
             checkpoint_note = f"检查点恢复不可用，完整重放：{exc}"
     if next_after is not None and (directory / "resume.pkl").exists() and engine is None and not checkpoint_note:

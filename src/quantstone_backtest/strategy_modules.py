@@ -28,6 +28,9 @@ def modules_fingerprint():
         digest.update(str(root).encode())
         if root.is_dir():
             for path in sorted(root.rglob("*.py")):
+                # The executed entry point is frozen in RunConfig.strategy.
+                if path == root / "strategy.py":
+                    continue
                 digest.update(str(path.relative_to(root)).encode())
                 digest.update(path.read_bytes())
     return digest.digest()

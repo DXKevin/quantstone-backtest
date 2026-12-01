@@ -24,7 +24,9 @@ class DemandData:
         if not isinstance(self.daily_client, SharedDailyData):
             return
         progress = progress or (lambda value: None)
-        start = (history_start or self.config.start) - timedelta(days=45)
+        # Restored history already lives in the engine; bulk-read only the recent window.
+        self.daily_client.symbol_fallback = history_start is not None
+        start = self.config.start - timedelta(days=45)
         end = self.config.end
         tasks = [(label, lambda dataset=dataset: self.daily_client.preload(dataset, start, end))
                  for dataset, label in ((DAILY, "日K"), (LIMITS, "涨跌停"),
