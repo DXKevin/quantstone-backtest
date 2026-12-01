@@ -250,8 +250,9 @@ def test_factor_detection_reverses_negative_ic_and_rejects_short_labels():
 
 
 def test_factor_detection_api_keeps_immutable_history(tmp_path, monkeypatch):
+    import sys
+    import types
     import pyarrow as pa
-    import quantstone_sdk
     headers = {'X-Quantstone-Client': 'workbench'}
     code = '''
 def compute(c):
@@ -273,7 +274,9 @@ def compute(c):
                 for j,symbol in enumerate('ABC'):
                     rows.append(dict(ts_code=symbol,trade_date=day,**{field:(100+i*j if field=='close' else 1)}))
             return pa.Table.from_pylist(rows)
-    monkeypatch.setattr(quantstone_sdk,'QuantStoneClient',Labels)
+    sdk = types.ModuleType('quantstone_sdk')
+    sdk.QuantStoneClient = Labels
+    monkeypatch.setitem(sys.modules, 'quantstone_sdk', sdk)
     with TestClient(create_app(tmp_path/'runs',data_source='demo')) as client:
         manager=client.app.state.factors
         factor=manager.save(FactorInput(name='detect',code=code))

@@ -91,8 +91,14 @@ def recent_logs(directory):
     path = directory / "live.sqlite"
     if not path.exists():
         return []
-    with sqlite3.connect(path) as db:
-        rows = db.execute("SELECT payload FROM details WHERE section='logs' ORDER BY ordinal DESC LIMIT 100").fetchall()
+    try:
+        with sqlite3.connect(path) as db:
+            rows = db.execute("SELECT payload FROM details WHERE section='logs' ORDER BY ordinal DESC LIMIT 100").fetchall()
+    except sqlite3.OperationalError:
+        # The worker can create the database file just before LiveWriter creates
+        # its schema. Polling during that short initialization window should
+        # behave like an empty log rather than fail the job status request.
+        return []
     return [json.loads(row[0]) for row in reversed(rows)]
 
 
