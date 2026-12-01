@@ -200,7 +200,7 @@
 #factor-detection .detection-card{padding:16px;margin:0 0 12px;min-width:0}
 #factor-detection .chart-heading{align-items:center;margin-bottom:12px}.detection-chart-note{color:var(--muted);font-size:12px}
 .detection-subheading{display:flex;gap:12px;align-items:center;padding:12px 0 4px;border-top:1px solid var(--line);font-size:14px;font-weight:600}.detection-subheading span{font-size:12px;font-weight:400;color:var(--muted)}
-.detection-group-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}.detection-group-layout .chart-legend{min-height:24px;margin:0 0 8px;gap:12px}
+.detection-group-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:0}.detection-group-layout .chart-legend{min-height:24px;margin:0 0 8px;gap:12px}
 #factor-detection .detection-chart{min-height:0;overflow:hidden}#factor-detection .detection-chart svg{min-width:0;width:100%;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif}
 .detection-method{padding:8px 0!important;color:var(--muted)}.detection-method summary{cursor:pointer}.detection-method p{margin:8px 0}
 @media(max-width:1050px){.detection-group-layout{grid-template-columns:1fr}}
@@ -209,3 +209,7 @@
 
 /* 具体计算记录保留返回入口，隐藏工作区级导航。 */
 .factor-page:has(#factor-result:not([hidden])) .factor-workspace-tabs{display:none}
+
+#factor-detection .detection-chart{position:relative}
+.factor-chart-tooltip{position:absolute;z-index:5;pointer-events:none;background:#fff;border:1px solid #dce3ed;border-radius:5px;box-shadow:0 4px 16px #15264126;padding:10px 12px;min-width:155px;color:#263346;font:13px/1.65 system-ui,-apple-system,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.factor-chart-tooltip>strong{display:block;margin-bottom:4px;font-size:14px}.factor-chart-tooltip>div{display:flex;align-items:center;gap:8px}.factor-chart-tooltip i{width:8px;height:8px;border-radius:50%;flex:none}.factor-chart-tooltip b{margin-left:auto;font-weight:600}
