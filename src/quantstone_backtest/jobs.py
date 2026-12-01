@@ -178,9 +178,10 @@ class JobManager:
             job["error_console"] = read_tail(error_console)
             job["warning_console"] = read_tail(path / "warning.log")
             if job["status"] != "completed" and (path / "live.sqlite").exists():
-                from .live_store import recent_logs
+                from .live_store import daily_trade_totals, recent_logs
                 job["live_details"] = True
                 job["live_logs"] = recent_logs(path)
+                job["live_trade_totals"] = daily_trade_totals(path)
         return job
 
     def list(self):

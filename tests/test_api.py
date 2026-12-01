@@ -446,6 +446,11 @@ def handle_bar(c):
         holdings = client.get(f"/api/runs/{identifier}/details/positions").json()
         logs = client.get(f"/api/runs/{identifier}/details/logs").json()
         assert trade["total"] == 1
+        assert len(live["live_trade_totals"]) == 1
+        assert live["live_trade_totals"][0]["date"] == "2026-11-02"
+        assert live["live_trade_totals"][0]["buy"] > 0
+        assert live["live_trade_totals"][0]["sell"] == 0
+        assert live["live_trade_totals"][0]["trade_count"] == 1
         assert holdings["total"] == 1
         assert holdings["items"][0]["positions"][0]["quantity"] == 100
         assert any("撮合成交" in row["message"] for row in logs["items"])

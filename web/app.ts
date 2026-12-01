@@ -29,6 +29,7 @@ interface BacktestResult extends Row {
 }
 interface Job extends RunSummary {
   live_details?: boolean; live_logs?: Array<{time:string;message:string}>;
+  live_trade_totals?: Array<{date:string;buy:number;sell:number;trade_count:number}>;
   progress?: {stage?: string; completed?: number; total?: number; date?: string; detail?: string; preparation_seconds?: number; replay_seconds?: number};
   result?: BacktestResult; preview?: {trading_dates?: string[]; equity_curve: BacktestResult["equity_curve"]}; console?: string; error_console?: string; warning_console?: string; error?: string;
 }
@@ -307,6 +308,14 @@ function tradeChart(trades: Row[]) {
   if(!trades.length)make("text",{x:(left+right)/2,y:axis-12,"text-anchor":"middle","font-size":13,"font-weight":550,fill:"#718096"},job?.status==="completed"?"暂无成交":"等待成交结果");
   const dates=(job?.result?.equity_curve||job?.preview?.equity_curve||[]).map(row=>row.date).filter(resultDateVisible);if(!dates.length)return;const rows=dates.map(date=>({date,net_value:"1"})),guide=make("line",{x1:left,y1:3,x2:left,y2:height-8,stroke:"#7b8798","stroke-dasharray":"3 3",opacity:0}),overlay=make("rect",{x:left,y:0,width:right-left,height,fill:"transparent"}),tooltip=node("div","chart-tooltip chart-tooltip-detail");$("trade-chart").append(tooltip);overlay.addEventListener("pointermove",event=>{const index=nearestRowIndex(event,svg,rows,width,left,right,scale),date=dates[index],day=days.get(date)||{buy:0,sell:0},px=scale.x(date);guide.setAttribute("x1",String(px));guide.setAttribute("x2",String(px));guide.setAttribute("opacity","1");showChartTooltip(tooltip,px,axis,width,height,`<strong>${date}</strong><span class="buy-text">买入金额：${fmt(day.buy)}</span><span class="sell-text">卖出金额：${fmt(day.sell)}</span><span>成交总额：${fmt(day.buy+day.sell)}</span>`)});overlay.addEventListener("pointerleave",()=>{guide.setAttribute("opacity","0");tooltip.classList.remove("visible")});
 }
+function liveTradeRows(totals: Job["live_trade_totals"] = []): Row[] {
+  const trades: Row[] = [];
+  for (const row of totals || []) {
+    if (row.buy > 0) trades.push({timestamp: `${row.date}T09:30:00+08:00`, side: "buy", price: row.buy, quantity: 1});
+    if (row.sell > 0) trades.push({timestamp: `${row.date}T15:00:00+08:00`, side: "sell", price: row.sell, quantity: 1});
+  }
+  return trades;
+}
 function renderResultCharts(result: BacktestResult) { syncChartRangeControl();renderChartRangePreview();chart(result.equity_curve, result.metrics, result.trades); dailyReturnChart(result.equity_curve); tradeChart(result.trades); }
 
 function dailyReturns(rows: BacktestResult["equity_curve"]): ReturnPoint[] {
@@ -506,7 +515,7 @@ function render() {
   if(result)$("chart-summary").textContent=String(result.equity_curve.length)+" 个交易日"+(result.benchmark?.symbol?" · 基准 "+result.benchmark.symbol:" · 未设置基准");
   if (!$( "result-overview").hidden && !$( "results-pane").hidden) {
   if (result) renderResultCharts(result);
-  else if (previewRows.length && metrics) { renderChartRangePreview();chart(previewRows,metrics); dailyReturnChart(previewRows); tradeChart([]); $("chart-summary").textContent=`已回放 ${previewRows.length} / ${progress.total || "—"} 个交易日`; }
+  else if (previewRows.length && metrics) { const liveTrades=liveTradeRows(job.live_trade_totals);renderChartRangePreview();chart(previewRows,metrics,liveTrades); dailyReturnChart(previewRows); tradeChart(liveTrades); $("chart-summary").textContent=`已回放 ${previewRows.length} / ${progress.total || "—"} 个交易日`; }
   else { chart([], undefined); dailyReturnChart([]); tradeChart([]); } } if(job.status==="completed"&&!$<HTMLElement>("result-returns").hidden)renderReturnAnalysis(result);if(!$( "result-details").hidden)detail(); if(!simulationId&&!$( "code-pane").hidden)renderWorkspace();
 }
 async function selectRun(id: string) {
