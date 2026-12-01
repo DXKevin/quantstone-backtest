@@ -53,9 +53,8 @@
 .factor-config{padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:5px}
 .factor-source,.factor-page #factor-log{border-radius:5px}
 .factor-charts>section,.detection-card{border-color:var(--line);border-radius:5px}
-.result-titlebar{min-height:38px;margin:0!important;padding:0 0 10px}
-.result-titlebar strong{font-size:17px}.result-titlebar .secondary{margin-left:auto}
-.result-tabs{margin-bottom:16px!important}
+.result-titlebar{min-height:30px;margin:0!important;padding:0 0 8px;color:var(--muted);font-size:12px}
+.result-titlebar .secondary{margin-left:auto}
 .detection-controls{padding:12px 14px;margin-bottom:14px!important;background:#fff;border:1px solid var(--line);border-radius:5px}
 .detection-controls label{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--muted);font-size:13px}
 .detection-history{margin-bottom:14px;background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden}
@@ -87,7 +86,8 @@
 .factor-workspace-heading #factor-save-state{margin-left:auto}
 #factor-workspace>.factor-tabs{margin-bottom:10px;min-height:36px}
 #factor-workspace>.factor-tabs button{padding:8px 0 10px}
-.factor-development{grid-template-columns:minmax(0,1.7fr) minmax(360px,1fr);gap:12px;height:calc(100dvh - 218px);min-height:520px}
+.factor-workspace-tabs{gap:30px!important}
+.factor-development{grid-template-columns:minmax(0,1.7fr) minmax(360px,1fr);gap:12px;height:calc(100dvh - 180px);min-height:520px}
 .factor-source{height:100%;min-height:0;border:1px solid var(--line)}
 #factor-code{height:100%}
 .factor-source .cm-editor{height:100%;font-size:14px}
