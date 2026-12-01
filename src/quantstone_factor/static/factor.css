@@ -284,3 +284,10 @@
 @media(max-width:600px){#factor-section .factor-charts{grid-template-columns:1fr}#factor-section .data-analysis-details .factor-toolbar{flex-wrap:wrap}}
 
 #section-distribution svg text{font-size:16px}
+
+/* Record navigation and analysis tabs share one compact header. */
+.factor-page #factor-result .result-titlebar{display:flex;align-items:center;gap:12px;min-height:40px;padding:0;margin:0 0 8px!important;border-bottom:1px solid #dce1e8;flex-wrap:wrap}
+.factor-page #factor-result .result-titlebar .result-tabs{align-self:stretch;display:flex;align-items:stretch;margin:0 0 0 6px!important;padding:0 0 0 18px;border:0;border-left:1px solid #e2e6ed;gap:22px}
+.factor-page #factor-result .result-titlebar .result-tabs button{padding:9px 0;font-size:13px}
+.factor-page #factor-result .result-titlebar .secondary{padding:5px 10px}
+#factor-result:has(#factor-result-content[hidden]) .result-tabs{display:none!important}
