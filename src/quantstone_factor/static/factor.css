@@ -53,8 +53,10 @@
 .factor-config{padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:5px}
 .factor-source,.factor-page #factor-log{border-radius:5px}
 .factor-charts>section,.detection-card{border-color:var(--line);border-radius:5px}
-.result-titlebar{min-height:30px;margin:0!important;padding:0 0 8px;color:var(--muted);font-size:12px}
+.result-titlebar{min-height:34px;margin:0!important;padding:0 0 8px;color:var(--muted);font-size:12px}
+.result-titlebar #factor-result-back{border:0;background:transparent;padding:0;color:var(--blue);font:inherit}
 .result-titlebar .secondary{margin-left:auto}
+.result-tabs{margin-bottom:16px!important}
 .detection-controls{padding:12px 14px;margin-bottom:14px!important;background:#fff;border:1px solid var(--line);border-radius:5px}
 .detection-controls label{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--muted);font-size:13px}
 .detection-history{margin-bottom:14px;background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden}
@@ -80,6 +82,7 @@
 
 /* Development workspace: code and run console share the available viewport. */
 .factor-page:has(#factor-workspace:not([hidden])) main{padding:10px 20px 20px}
+.factor-page:has(#factor-workspace:not([hidden])) .factor-domain-nav{display:none}
 .factor-workspace-heading{display:flex;align-items:center;gap:14px;min-height:42px;margin-bottom:4px}
 .factor-workspace-heading>a{font-size:13px;white-space:nowrap}
 .factor-workspace-heading #factor-name{min-width:0;width:min(480px,50%);font-size:18px}
@@ -87,7 +90,7 @@
 #factor-workspace>.factor-tabs{margin-bottom:10px;min-height:36px}
 #factor-workspace>.factor-tabs button{padding:8px 0 10px}
 .factor-workspace-tabs{gap:30px!important}
-.factor-development{grid-template-columns:minmax(0,1.7fr) minmax(360px,1fr);gap:12px;height:calc(100dvh - 180px);min-height:520px}
+.factor-development{grid-template-columns:minmax(0,1.7fr) minmax(360px,1fr);gap:12px;height:calc(100dvh - 140px);min-height:520px}
 .factor-source{height:100%;min-height:0;border:1px solid var(--line)}
 #factor-code{height:100%}
 .factor-source .cm-editor{height:100%;font-size:14px}
