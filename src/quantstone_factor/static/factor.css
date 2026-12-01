@@ -213,3 +213,18 @@
 #factor-detection .detection-chart{position:relative}
 .factor-chart-tooltip{position:absolute;z-index:5;pointer-events:none;background:#fff;border:1px solid #dce3ed;border-radius:5px;box-shadow:0 4px 16px #15264126;padding:10px 12px;min-width:155px;color:#263346;font:13px/1.65 system-ui,-apple-system,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 .factor-chart-tooltip>strong{display:block;margin-bottom:4px;font-size:14px}.factor-chart-tooltip>div{display:flex;align-items:center;gap:8px}.factor-chart-tooltip i{width:8px;height:8px;border-radius:50%;flex:none}.factor-chart-tooltip b{margin-left:auto;font-weight:600}
+
+/* 一屏报告：IC同排，净值主图与年化收益纵向排列。 */
+#factor-detection .detection-card{padding:8px 12px;margin-bottom:6px}
+#factor-detection .chart-heading{margin-bottom:4px;min-height:22px}
+#factor-detection .section-metrics{margin-bottom:6px}
+#factor-detection .section-metrics>div{padding:6px 12px}
+#factor-detection .section-metrics strong{margin-top:2px;font-size:18px}
+#factor-detection .detection-ic-card{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);column-gap:16px}
+.detection-ic-card>.chart-heading{grid-column:1;grid-row:1}
+#detection-cumulative-chart{grid-column:1;grid-row:2}
+#factor-detection .detection-subheading{grid-column:2;grid-row:1;border:0;padding:0 0 4px}
+#detection-daily-chart{grid-column:2;grid-row:2}
+.detection-group-layout .chart-legend{min-height:18px;margin-bottom:2px}
+#factor-detection .detection-chart{overflow:visible}
+.factor-chart-tooltip{max-height:70vh;overflow:hidden}
