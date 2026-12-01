@@ -68,6 +68,11 @@ def rename_factor(identifier: str, data: FactorRename, request: Request):
     return invoke(request.app.state.factors.rename, identifier, data.name)
 
 
+@router.post('/api/factors/{identifier}/copy', status_code=201)
+def copy_factor(identifier: str, request: Request):
+    return invoke(request.app.state.factors.duplicate, identifier)
+
+
 @router.get('/api/factors/{identifier}/runs')
 def history(identifier: str, request: Request):
     return invoke(request.app.state.factors.history, identifier)

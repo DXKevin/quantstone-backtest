@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import sys
 import time
 
@@ -333,3 +334,33 @@ def compute(c):
         assert legacy.json()==second_record['result']
         assert Labels.calls==calls
         assert client.get('/api/factors').json()[0]['detection_count']==2
+
+
+def test_factor_copy_is_independent_and_has_no_history(tmp_path):
+    headers = {'X-Quantstone-Client': 'workbench'}
+    with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
+        original = client.post('/api/factors', headers=headers, json={
+            'name': '动量', 'code': CODE, 'params': {'lookback': 20},
+            'folder': '价量', 'tags': ['动量'], 'description': 'test',
+        }).json()
+        source = Path(original['directory'])
+        (source / 'helper.py').write_text('VALUE = 20')
+        (source / 'data').mkdir()
+        (source / 'data' / 'input.py').write_text('private dataset')
+        endpoint = f"/api/factors/{original['id']}/copy"
+        assert client.post(endpoint).status_code == 403
+        response = client.post(endpoint, headers=headers)
+        assert response.status_code == 201
+        copied = response.json()
+        assert copied['id'] != original['id']
+        assert copied['name'] == '动量 · 副本'
+        for key in ['code', 'params', 'folder', 'tags', 'description']:
+            assert copied[key] == original[key]
+        assert (Path(copied['directory']) / 'helper.py').read_text() == 'VALUE = 20'
+        assert not (Path(copied['directory']) / 'data').exists()
+        assert client.get(f"/api/factors/{copied['id']}/runs").json() == []
+        updated = dict(copied, params={'lookback': 60}, code='def compute(c): pass')
+        assert client.put(f"/api/factors/{copied['id']}", headers=headers, json=updated).status_code == 200
+        assert client.get(f"/api/factors/{original['id']}").json()['params'] == {'lookback': 20}
+        assert client.get(f"/api/factors/{original['id']}").json()['code'] == CODE
+        assert client.post(endpoint, headers=headers).json()['name'] == '动量 · 副本 2'

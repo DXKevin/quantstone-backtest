@@ -170,3 +170,5 @@
 #factor-list .factor-name-title{min-height:23px;flex-wrap:wrap}
 #factor-list .factor-name-title .factor-tags{margin:0 0 0 5px}
 #factor-list .factor-name p{margin:2px 0 0;line-height:18px}
+
+.factor-copy{border:0;background:transparent;padding:2px 5px;color:var(--blue);font:inherit;font-size:12px;white-space:nowrap}.factor-copy:hover{background:#eaf0fc;border-radius:3px}

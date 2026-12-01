@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .storage import read, write, tail
+from .models import FactorInput
 
 
 def now():
@@ -117,6 +118,35 @@ class Research:
             (path / 'factor.py').write_text(data.code, encoding='utf-8')
             write(path / 'factor.json', row)
             return self.get(identifier)
+
+    def duplicate(self, identifier):
+        """Copy a private definition and Python helpers, never calculated data."""
+        with self.lock:
+            original = self.get(identifier)
+            names = {row['name'] for row in self.list()}
+            index = 1
+            while True:
+                suffix = ' · 副本' + (f' {index}' if index > 1 else '')
+                name = original['name'][:120-len(suffix)] + suffix
+                if name not in names:
+                    break
+                index += 1
+            data = FactorInput.model_validate(dict(original, name=name))
+            copied = self.save(data)
+            source, target = Path(original['directory']), Path(copied['directory'])
+            try:
+                for file in source.rglob('*.py'):
+                    relative = file.relative_to(source)
+                    if relative == Path('factor.py') or any(part in {'.venv', 'target', 'data', '.git', '__pycache__'} for part in relative.parts):
+                        continue
+                    if file.resolve().is_relative_to(source):
+                        destination = target / relative
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(file, destination)
+            except OSError:
+                shutil.rmtree(target)
+                raise
+            return copied
 
     def history(self, identifier):
         self.path(self.projects, identifier)
