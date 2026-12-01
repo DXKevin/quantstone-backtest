@@ -309,3 +309,16 @@
 .factor-page .factor-log-tabs{border-bottom:0;gap:4px}
 .factor-page .factor-log-tabs button{padding:5px 10px;border:0;border-radius:3px;background:transparent;color:#718096;font-size:12px;box-shadow:none}
 .factor-page .factor-log-tabs button[aria-pressed=true]{border:0;background:#edf3ff;color:#285bd5}
+
+.factor-active-tasks{border:1px solid var(--line);border-radius:4px;background:#fff;margin-bottom:12px;overflow:hidden}
+.factor-active-tasks>header{display:flex;align-items:center;gap:16px;padding:10px 14px;font-size:13px}
+#factor-task-count{margin-left:6px;color:#3569db;font-variant-numeric:tabular-nums}
+#factor-task-state{color:#718096;font-size:12px}
+.factor-task-table{max-height:260px;overflow:auto}
+.factor-page .factor-active-tasks th,.factor-page .factor-active-tasks td{padding:8px 14px;font-size:13px;white-space:nowrap}
+.factor-active-tasks th{position:sticky;top:0;z-index:1}
+.factor-task-table td:first-child{min-width:180px;white-space:normal}
+.factor-task-table a{font-weight:600;text-decoration:none}
+.factor-task-progress{min-width:200px;max-width:360px}
+.factor-task-progress>span{display:block;overflow:hidden;text-overflow:ellipsis;max-width:360px;margin-bottom:5px}
+.factor-task-progress progress{display:block;width:100%;height:4px;accent-color:#547cdb;border:0}

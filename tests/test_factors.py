@@ -535,3 +535,38 @@ def test_detection_restart_marks_orphan_interrupted(tmp_path):
     manager=Research(tmp_path)
     assert manager.detection_detail('a'*32)['status']=='interrupted'
     manager.close()
+
+
+def test_active_factor_tasks_include_both_kinds_without_results(tmp_path):
+    from quantstone_factor.models import DetectionInput
+    with TestClient(create_app(tmp_path/'runs', data_source='demo')) as client:
+        manager=client.app.state.factors
+        factor=manager.save(FactorInput(name='任务汇总',code=CODE))
+        calculation=manager.run(factor['id'],RunInput(start='2026-01-05',end='2026-01-06'))
+        assert wait(manager,calculation['id'])['status']=='completed'
+        detection=manager.begin_detection(calculation['id'],DetectionInput(horizon=5,groups=5))
+        path=manager.runs/calculation['id']
+        metadata=read(path/'run.json');metadata['status']='running';write(path/'run.json',metadata)
+        write(path/'progress.json',dict(stage='computing',completed=4,total=10))
+        detection_path=manager.detections/detection['id']
+        write(detection_path/'progress.json',dict(stage='计算 Rank IC',completed=20,total=100))
+        (detection_path/'result.json').write_text('must not read result files')
+        with manager.lock:
+            manager.active[calculation['id']]=None
+            manager.active_detections[detection['id']]=None
+        try:
+            tasks=client.get('/api/factor-tasks').json()
+            assert len(tasks)==2
+            by_kind={task['kind']:task for task in tasks}
+            assert by_kind['calculation']['progress']['completed']==4
+            assert by_kind['detection']['run_id']==calculation['id']
+            assert by_kind['detection']['factor_name']=='任务汇总'
+            assert by_kind['detection']['progress']['total']==100
+            assert all('result' not in task and 'logs' not in task for task in tasks)
+            metadata['status']='completed';write(path/'run.json',metadata)
+            assert len(client.get('/api/factor-tasks').json())==1
+        finally:
+            with manager.lock:
+                manager.active.pop(calculation['id'],None)
+                manager.active_detections.pop(detection['id'],None)
+        assert client.get('/api/factor-tasks').json()==[]

@@ -34,6 +34,11 @@ def page():
     return FileResponse(Path(__file__).parent / 'static/index.html', headers={'Cache-Control': 'no-cache'})
 
 
+@router.get('/api/factor-tasks')
+def running_tasks(request: Request):
+    return request.app.state.factors.running_tasks()
+
+
 @router.get('/api/factors')
 def list_factors(request: Request):
     return request.app.state.factors.list()

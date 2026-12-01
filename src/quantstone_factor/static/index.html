@@ -4,6 +4,10 @@
 <main><div id="factor-notice" role="alert" hidden></div>
 <nav class="factor-domain-nav" aria-label="因子模块"><a href="/factors" data-factor-area="research">因子开发</a><a href="/factors/library" data-factor-area="library">因子库</a><a href="/factors/reviews" data-factor-area="reviews">入库审批</a></nav>
 <section id="factor-list-view">
+  <section class="factor-active-tasks" aria-labelledby="factor-tasks-title">
+    <header><strong id="factor-tasks-title">正在运行 <span id="factor-task-count">0</span></strong><span id="factor-task-state" role="status">正在读取任务…</span></header>
+    <div id="factor-task-table" class="factor-task-table" hidden><table><thead><tr><th>因子</th><th>任务</th><th>编号</th><th>计算区间 / 检测配置</th><th>当前进度</th><th>已用时间</th></tr></thead><tbody id="factor-tasks"></tbody></table></div>
+  </section>
   <section class="strategy-card factor-list-card">
     <div class="toolbar">
       <div class="search-box"><span>⌕</span><label class="sr-only" for="factor-search">搜索因子</label><input id="factor-search" type="search" placeholder="搜索因子名称、说明或标签"></div>

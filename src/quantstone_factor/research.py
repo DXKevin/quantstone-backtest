@@ -96,6 +96,25 @@ class Research:
             row['directory'] = str(path)
             return row
 
+    def running_tasks(self):
+        # Read only active job metadata/progress, never result tables or logs.
+        with self.lock:
+            active = [('calculation', self.runs, 'run.json', key) for key in self.active]
+            active += [('detection', self.detections, 'detection.json', key) for key in self.active_detections]
+        tasks = []
+        for kind, root, filename, identifier in active:
+            path = root / identifier
+            row = read(path / filename)
+            if row['status'] != 'running':
+                continue
+            task = {key: row.get(key) for key in
+                    ('id', 'record_number', 'factor_id', 'created_at', 'start', 'end', 'horizon', 'groups')}
+            task.update(kind=kind, factor_name=row.get('factor_name', row.get('name', '')),
+                        run_id=row.get('factor_run_id', identifier),
+                        progress=read(path / 'progress.json') if (path / 'progress.json').exists() else None)
+            tasks.append(task)
+        return sorted(tasks, key=lambda task: task['created_at'], reverse=True)
+
     def list(self):
         with self.lock:
             factors = [read(p) for p in self.projects.glob('*/factor.json')]
