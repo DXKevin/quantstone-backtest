@@ -159,9 +159,14 @@
 /* Keep factor entries visibly inside their expanded folder. */
 #factor-list .factor-list-row>td:first-child{position:relative;padding-left:102px}
 #factor-list .factor-list-row>td:first-child::before{content:"";position:absolute;left:51px;top:0;bottom:-1px;width:1px;background:#d4dde9}
-#factor-list .factor-list-row>td:first-child::after{content:"";position:absolute;left:51px;top:24px;width:20px;border-top:1px solid #d4dde9}
+#factor-list .factor-list-row>td:first-child::after{content:"";position:absolute;left:51px;top:19px;width:20px;border-top:1px solid #d4dde9}
 #factor-list .factor-list-row:last-child>td:first-child::before,
-#factor-list .factor-list-row:has(+.folder-row)>td:first-child::before{bottom:auto;height:24px}
+#factor-list .factor-list-row:has(+.folder-row)>td:first-child::before{bottom:auto;height:19px}
 #factor-list .factor-name{position:relative}
 #factor-list .factor-name::before{content:"";position:absolute;left:-27px;top:3px;width:16px;height:18px;border:1.5px solid #7d9ac5;border-radius:2px;box-sizing:border-box;background:linear-gradient(#7d9ac5,#7d9ac5) 3px 6px/8px 1px no-repeat,linear-gradient(#7d9ac5,#7d9ac5) 3px 10px/6px 1px no-repeat}
 #factor-list .factor-name p{margin-top:4px}
+
+#factor-list .factor-list-row>td{padding-top:7px;padding-bottom:7px}
+#factor-list .factor-name-title{min-height:23px;flex-wrap:wrap}
+#factor-list .factor-name-title .factor-tags{margin:0 0 0 5px}
+#factor-list .factor-name p{margin:2px 0 0;line-height:18px}
