@@ -345,4 +345,9 @@ npm run build:web
 - 去掉“全部因子 / Python / 本地程序”运行时页签；二级入口首项更名为“因子开发”，避免与主导航“因子研究”重复。
 - 列表将计算与检测分开：最近计算只显示状态，时间统一由“最后修改”承担；分别展示不可变计算批次数和不可变检测记录数。计算不是策略回测，检测消费指定计算批次；即使参数相同，再次检测也会生成新的检测 ID，并保存状态、结果或错误。
 - 检测记录保存于 `var/factor-detections/<detection_id>`，明确引用来源计算批次。工作台展示检测历史并可打开任意一次结果；旧版计算目录里的检测缓存会自动导入，原文件不删除。
+
+### 2026-12-01 CI 修复
+
+- FastAPI/Starlette 当前测试客户端使用 `httpx2`；开发依赖不得退回旧 `httpx`，否则 `TestClient` 会告警并可能阻塞。GitHub Actions 使用 Node 24 版本的 `actions/checkout@v7` 与 `actions/setup-python@v7`。
+- 写接口测试必须携带 `X-Quantstone-Client: workbench`，与浏览器工作台的本地写保护保持一致。全套 165 项 Python 测试、TypeScript 检查、前端构建及生成物一致性检查通过。
 - `src/quantstone_backtest.egg-info` 属于安装生成物，已由 `*.egg-info/` 忽略并清理，不作为项目源码维护。

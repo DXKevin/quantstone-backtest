@@ -252,6 +252,7 @@ def test_factor_detection_reverses_negative_ic_and_rejects_short_labels():
 def test_factor_detection_api_keeps_immutable_history(tmp_path, monkeypatch):
     import pyarrow as pa
     import quantstone_sdk
+    headers = {'X-Quantstone-Client': 'workbench'}
     code = '''
 def compute(c):
  for day in ['2026-01-05','2026-01-06']:
@@ -279,14 +280,14 @@ def compute(c):
         run=manager.run(factor['id'],RunInput(start='2026-01-05',end='2026-01-06'))
         assert wait(manager,run['id'])['status']=='completed'
         url=f"/api/factor-runs/{run['id']}/detections"
-        first=client.post(url,json={'horizon':1,'groups':3})
+        first=client.post(url,headers=headers,json={'horizon':1,'groups':3})
         assert first.status_code==201,first.text
         first_record=first.json()
         assert first_record['status']=='completed'
         assert first_record['result']['observations']==2
         assert first_record['result']['groups']==3
         calls=Labels.calls
-        second=client.post(url,json={'horizon':1,'groups':3})
+        second=client.post(url,headers=headers,json={'horizon':1,'groups':3})
         assert second.status_code==201,second.text
         second_record=second.json()
         assert second_record['id']!=first_record['id']
