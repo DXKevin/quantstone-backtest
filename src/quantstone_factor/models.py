@@ -85,6 +85,17 @@ class FactorInput(BaseModel):
         return self
 
 
+class FolderCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+    @field_validator('name')
+    @classmethod
+    def clean_name(cls, value):
+        if not value.strip():
+            raise ValueError('请输入文件夹名称')
+        return normalize_folder(value)
+
+
 class FolderRename(BaseModel):
     current: str = Field(min_length=1, max_length=120)
     replacement: str = Field(min_length=1, max_length=120)

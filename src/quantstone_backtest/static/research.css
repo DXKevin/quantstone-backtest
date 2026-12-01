@@ -234,3 +234,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offse
 #strategy-list .strategy-name{position:relative}
 #strategy-list .strategy-name::before{content:"";position:absolute;left:-27px;top:3px;width:16px;height:18px;border:1.5px solid #7d9ac5;border-radius:2px;box-sizing:border-box;background:linear-gradient(#7d9ac5,#7d9ac5) 3px 6px/8px 1px no-repeat,linear-gradient(#7d9ac5,#7d9ac5) 3px 10px/6px 1px no-repeat}
 #strategy-list .strategy-name p{margin-top:4px}
+
+.research-create-actions{display:flex;align-items:center;gap:10px}
+.folder-create-dialog{width:min(420px,calc(100vw - 32px));padding:24px;border:1px solid var(--line);border-radius:6px;color:var(--ink);box-sizing:border-box}
+.folder-create-dialog::backdrop{background:#18233366}.folder-create-dialog h2{margin:0 0 20px;font-size:18px}.folder-create-dialog label{display:flex;flex-direction:column;gap:8px;font-size:14px}.folder-create-dialog input{width:100%;box-sizing:border-box}.folder-create-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}.folder-create-dialog p{color:#bd4545;font-size:13px}

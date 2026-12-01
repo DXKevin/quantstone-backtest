@@ -1,3 +1,4 @@
+import {bindFolderCreation} from './folders';
 import { tradingAxis } from "./trading-axis";
 import { extremaIndices, nearestDateIndex } from "./chart-sampling";
 import { simulationFailure } from "./simulation-status";
@@ -52,6 +53,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 const formValue = (id: string) => $<HTMLInputElement | HTMLSelectElement>(id).value;
 const states: Record<string, string> = {running: "运行中", completed: "已完成", failed: "失败", cancelled: "已取消", interrupted: "已中断"};
 const fields = ["frequency", "start", "end", "initial_cash"] as const;
+let strategyFolders:string[]=[];
 let strategies: Strategy[] = [], currentStrategy: Strategy | null = null, selected: string | null = null, job: Job | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined, previewTimer: ReturnType<typeof setTimeout> | undefined, previewJob: Job | null = null, activeTab: DetailTab = "positions", logMode: "normal"|"warning"|"error" = "normal", tradeDateStart = "", tradeDateEnd = "", exampleCode = "", dirty = false;
 const chartRanges = new Map<string, {low: number; high: number}>(), dailyReturnLimits = new Map<string, number>();
@@ -140,7 +142,9 @@ function renderStrategyList() {
   const body = $<HTMLTableSectionElement>("strategy-list"); body.replaceChildren();
   $("strategy-empty").hidden = filtered.length > 0; $("list-count").textContent = `显示 ${filtered.length} 个策略 / 共 ${strategies.length} 个`;
   const folders = new Map<string, Strategy[]>();
+  if(!query&&!market&&!frequency&&!status&&!instrument&&scope==="all") for(const folder of strategyFolders) folders.set(folder,[]);
   for (const item of filtered) { const folder = item.folder || "默认目录"; if (!folders.has(folder)) folders.set(folder, []); folders.get(folder)!.push(item); }
+  $("strategy-empty").hidden=folders.size>0;
   for (const [folder, items] of [...folders.entries()].sort((a, b) => a[0].localeCompare(b[0], "zh-CN"))) {
     const folderRow = node("tr", "folder-row"); folderRow.tabIndex = 0;
     const folderCell = node("td"); folderCell.colSpan = 6; const folderLine = node("div", "folder-line");
@@ -189,7 +193,7 @@ function renderStats() {
   $("strategy-archived").textContent = String(strategies.filter(item => item.status === "archived").length); $("run-total").textContent = String(strategies.reduce((sum, item) => sum + item.run_count, 0));
   $("run-running").textContent = String(strategies.filter(item => item.last_run?.status === "running").length);
 }
-async function loadStrategies() { if (isStrategyPage) return; strategies = await api<Strategy[]>("/api/strategies"); renderStats(); renderStrategyList(); }
+async function loadStrategies() { if (isStrategyPage) return; [strategies,strategyFolders] = await Promise.all([api<Strategy[]>("/api/strategies"),api<string[]>("/api/strategy-folders")]); renderStats(); renderStrategyList(); }
 function showView(name: "strategies") { if (name === "strategies") { clearTimeout(timer); loadStrategies().catch(reason => showError(errorMessage(reason))); } scrollTo({top: 0}); }
 function setWorktab(name: WorkTab) {
   document.body.classList.toggle("result-mode", name === "results");
@@ -753,3 +757,5 @@ async function remoteDetail(page=detailPage) {
     if(request===detailRequest)target.replaceChildren(node("p","hint",errorMessage(reason)));
   }
 }
+
+bindFolderCreation("strategy-folder-new","/api/strategy-folders",async()=>{scope="all";document.querySelectorAll<HTMLButtonElement>("[data-scope]").forEach(item=>item.setAttribute("aria-pressed",String(item.dataset.scope==="all")));for(const id of ["strategy-search","market-filter","frequency-filter","status-filter","instrument-filter"]) $<HTMLInputElement>(id).value="";await loadStrategies();});

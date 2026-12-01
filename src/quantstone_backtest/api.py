@@ -16,7 +16,7 @@ from .example import EXAMPLE
 from .excel_export import export_workbook
 from .jobs import JobManager
 from .simulations import SimulationCreate, SimulationManager, SimulationUpdate
-from .strategies import FolderRename, StrategyInput, StrategyStore, StrategyUpdate
+from .strategies import FolderCreate, FolderRename, StrategyInput, StrategyStore, StrategyUpdate
 from quantstone_factor.research import Research
 from quantstone_factor.api import router as factor_router
 
@@ -182,6 +182,17 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
             raise HTTPException(422, f"策略第 {exc.lineno} 行：{exc.msg}") from exc
         except KeyError as exc:
             raise HTTPException(404, "策略不存在") from exc
+
+    @app.get('/api/strategy-folders')
+    def strategy_folders(request: Request):
+        return request.app.state.strategies.folders()
+
+    @app.post('/api/strategy-folders', status_code=201)
+    def create_strategy_folder(value: FolderCreate, request: Request):
+        try:
+            return request.app.state.strategies.create_folder(value.name)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @app.post("/api/strategy-folders/rename")
     def rename_strategy_folder(value: FolderRename, request: Request):

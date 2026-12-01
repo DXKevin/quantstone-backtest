@@ -80,16 +80,35 @@ class Research:
                                         if history else None)
             return sorted(factors, key=lambda x: x['updated_at'], reverse=True)
 
+    def folders(self):
+        with self.lock:
+            path = self.projects / '.folders' / 'registry.json'
+            explicit = read(path) if path.exists() else []
+            used = [read(p).get('folder', '默认目录') for p in self.projects.glob('*/factor.json')]
+            return sorted(set(explicit + used))
+
+    def create_folder(self, name):
+        with self.lock:
+            if name in self.folders():
+                raise ValueError('同名目录已存在')
+            path = self.projects / '.folders' / 'registry.json'
+            path.parent.mkdir(exist_ok=True)
+            write(path, self.folders() + [name])
+            return {'name': name}
+
     def rename_folder(self, current, replacement):
         with self.lock:
             factors = [read(p) for p in self.projects.glob('*/factor.json')]
             for factor in factors:
                 factor.setdefault('folder', '默认目录')
             matches = [factor for factor in factors if factor['folder'] == current]
-            if not matches:
+            if current not in self.folders():
                 raise KeyError(current)
-            if current != replacement and any(factor['folder'] == replacement for factor in factors):
+            if current != replacement and replacement in self.folders():
                 raise ValueError('同名因子目录已存在')
+            path = self.projects / '.folders' / 'registry.json'
+            path.parent.mkdir(exist_ok=True)
+            write(path, sorted((set(self.folders()) - {current}) | {replacement}))
             updated_at = now()
             for factor in matches:
                 factor['folder'] = replacement

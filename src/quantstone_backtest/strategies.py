@@ -52,6 +52,17 @@ class StrategyInput(BaseModel):
         return normalize_folder(value)
 
 
+class FolderCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+    @field_validator('name')
+    @classmethod
+    def clean_name(cls, value):
+        if not value.strip():
+            raise ValueError('请输入文件夹名称')
+        return normalize_folder(value)
+
+
 class FolderRename(BaseModel):
     current: str = Field(min_length=1, max_length=120)
     replacement: str = Field(min_length=1, max_length=120)
@@ -150,14 +161,33 @@ class StrategyStore:
             self._write(item)
         return item
 
+    def folders(self):
+        with self.lock:
+            path = self.root / '.folders' / 'registry.json'
+            explicit = read_json(path) if path.exists() else []
+            used = [read_json(p).get('folder', '默认目录') for p in self.root.glob('*/strategy.json')]
+            return sorted(set(explicit + used))
+
+    def create_folder(self, name):
+        with self.lock:
+            if name in self.folders():
+                raise ValueError('同名目录已存在')
+            path = self.root / '.folders' / 'registry.json'
+            path.parent.mkdir(exist_ok=True)
+            write_json(path, self.folders() + [name])
+            return {'name': name}
+
     def rename_folder(self, current: str, replacement: str) -> dict:
         with self.lock:
             items = [self.get(path.parent.name) for path in self.root.glob("*/strategy.json")]
             matches = [item for item in items if item["folder"] == current]
-            if not matches:
+            if current not in self.folders():
                 raise KeyError(current)
-            if current != replacement and any(item["folder"] == replacement for item in items):
+            if current != replacement and replacement in self.folders():
                 raise ValueError("同名策略目录已存在")
+            path = self.root / '.folders' / 'registry.json'
+            path.parent.mkdir(exist_ok=True)
+            write_json(path, sorted((set(self.folders()) - {current}) | {replacement}))
             now = utc_now()
             for item in matches:
                 item["folder"] = replacement
