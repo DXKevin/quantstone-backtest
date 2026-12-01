@@ -166,3 +166,91 @@ def compute(c):
         morning = client.get(url,params={'as_of':response['times'][0]}).json()
         assert morning['summary']['mean'] == 100
         assert morning['summary']['rows'] == 1
+
+
+def test_factor_detection_rank_ic_direction_groups_and_missing_prices():
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    calendar = [date(2026,1,5)+timedelta(days=i) for i in range(5)]
+    factors = []
+    prices = {}
+    # High factor values have high two-day forward returns. One missing endpoint
+    # is excluded from IC and group returns instead of being filled with zero.
+    for day_index, day in enumerate(calendar[:3]):
+        for symbol_index, symbol in enumerate(['A','B','C','D']):
+            factors.append((day,symbol,float(symbol_index)))
+            prices[(symbol,day)] = 100+day_index*(symbol_index+1)*2
+    prices[('A',calendar[3])] = 100
+    prices[('B',calendar[3])] = 106
+    prices[('C',calendar[3])] = 112
+    prices[('D',calendar[3])] = 118
+    prices[('A',calendar[4])] = 100
+    prices[('B',calendar[4])] = 110
+    prices[('C',calendar[4])] = 120
+    # D deliberately lacks the last label price.
+    result = calculate(factors,calendar,prices,horizon=2,groups=2)
+    assert result['direction'] == 1
+    assert result['observations'] == 3
+    assert result['ic'][0]['value'] == pytest.approx(1)
+    assert result['ic'][-1]['samples'] == 3
+    assert result['excluded_prices'] == 1
+    assert len(result['group_curves']) == 3
+    assert len(result['group_annualized']) == 2
+    assert result['group_curves'][-1]['values'][1] > result['group_curves'][-1]['values'][0]
+
+
+def test_factor_detection_reverses_negative_ic_and_rejects_short_labels():
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    days = [date(2026,1,5)+timedelta(days=i) for i in range(3)]
+    factors = [(days[0],symbol,value) for symbol,value in [('A',1),('B',2),('C',3)]]
+    prices = {(symbol,days[0]):100 for symbol in 'ABC'} | {
+        ('A',days[1]):103,('B',days[1]):102,('C',days[1]):101,
+        ('A',days[2]):106,('B',days[2]):104,('C',days[2]):102,
+    }
+    result = calculate(factors,days,prices,horizon=2,groups=3)
+    assert result['mean_ic'] == pytest.approx(-1)
+    assert result['direction'] == -1
+    assert result['cumulative_ic'][-1]['value'] == pytest.approx(1)
+    with pytest.raises(ValueError,match='没有可计算'):
+        calculate(factors,days[:2],prices,horizon=2,groups=3)
+
+
+def test_factor_detection_api_reads_labels_and_reuses_cache(tmp_path, monkeypatch):
+    import pyarrow as pa
+    import quantstone_sdk
+    code = '''
+def compute(c):
+ for day in ['2026-01-05','2026-01-06']:
+  c.emit([dict(symbol=s,as_of=day+'T15:00:00+08:00',available_at=day+'T15:00:00+08:00',value=v) for s,v in [('A',1),('B',2),('C',3)]])
+'''
+    class Labels:
+        calls = 0
+        def __init__(self, *args, **kwargs): pass
+        def coverage(self, dataset): return {'last_partition':'2026-01-07'}
+        def read(self, dataset, **kwargs):
+            Labels.calls += 1
+            if dataset.endswith('trade_cal'):
+                return pa.Table.from_pylist([dict(exchange='SSE',cal_date=date,is_open=1) for date in [
+                    __import__('datetime').date(2026,1,5),__import__('datetime').date(2026,1,6),__import__('datetime').date(2026,1,7)]])
+            field = 'close' if dataset.endswith('daily') else 'adj_factor'
+            rows=[]
+            for i,day in enumerate([__import__('datetime').date(2026,1,5),__import__('datetime').date(2026,1,6),__import__('datetime').date(2026,1,7)]):
+                for j,symbol in enumerate('ABC'):
+                    rows.append(dict(ts_code=symbol,trade_date=day,**{field:(100+i*j if field=='close' else 1)}))
+            return pa.Table.from_pylist(rows)
+    monkeypatch.setattr(quantstone_sdk,'QuantStoneClient',Labels)
+    with TestClient(create_app(tmp_path/'runs',data_source='demo')) as client:
+        manager=client.app.state.factors
+        factor=manager.save(FactorInput(name='detect',code=code))
+        run=manager.run(factor['id'],RunInput(start='2026-01-05',end='2026-01-06'))
+        assert wait(manager,run['id'])['status']=='completed'
+        url=f"/api/factor-runs/{run['id']}/detection?horizon=1&groups=3"
+        response=client.get(url)
+        assert response.status_code==200,response.text
+        result=response.json()
+        assert result['observations']==2
+        assert result['groups']==3
+        calls=Labels.calls
+        assert client.get(url).json()==result
+        assert Labels.calls==calls

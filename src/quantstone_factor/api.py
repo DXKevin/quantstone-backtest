@@ -1,4 +1,6 @@
 from pathlib import Path
+from datetime import date, datetime, timezone
+import os
 import sqlite3
 from typing import Literal
 
@@ -8,6 +10,8 @@ from fastapi.responses import FileResponse
 from .models import FactorInput, RunInput
 from .storage import read
 from .analysis import describe
+from .detection import calculate
+from .storage import write
 
 
 router = APIRouter()
@@ -122,3 +126,57 @@ def cross_section(identifier: str, request: Request, day: str = '', as_of: str =
         rows = [r for r in rows if symbol.lower() in (r['symbol']+' '+r.get('name', '')).lower()]
     return dict(day=day, as_of=as_of, dates=dates, times=times, summary=summary,
                 total=len(rows), items=rows[(page-1)*page_size:page*page_size])
+
+
+@router.get('/api/factor-runs/{identifier}/detection')
+def detection(identifier: str, request: Request,
+              horizon: int = Query(20, ge=1, le=252),
+              groups: int = Query(10, ge=2, le=20), refresh: bool = False):
+    """Evaluate one immutable factor run against later adjusted-close returns."""
+    path = completed(request, identifier)
+    target = path / f'detection-{horizon}-{groups}.json'
+    if target.exists() and not refresh:
+        return read(target)
+    try:
+        from quantstone_sdk import QuantStoneClient
+    except ImportError as exc:
+        raise HTTPException(503, '未安装 QuantStone Data SDK，无法读取未来收益标签') from exc
+    client = QuantStoneClient(os.environ.get('QUANTSTONE_API_URL', 'http://127.0.0.1:8000/api/v1'))
+    try:
+        calendar_rows = client.read('tushare.cn.stock.trade_cal', exchange='SSE').to_pylist()
+        coverage = client.coverage('tushare.cn.stock.daily')
+        last_available = date.fromisoformat(coverage['last_partition'])
+        calendar = sorted(row['cal_date'] for row in calendar_rows if row['is_open'] and row['cal_date'] <= last_available)
+        with sqlite3.connect(path / 'results.sqlite') as db:
+            # A daily detector uses the last observation timestamp of each day.
+            factors = db.execute('''SELECT v.day,v.symbol,v.value FROM values_table v
+                JOIN (SELECT day,MAX(as_of) AS as_of FROM values_table GROUP BY day) x
+                ON v.day=x.day AND v.as_of=x.as_of WHERE v.value IS NOT NULL
+                ORDER BY v.day,v.symbol''').fetchall()
+        factor_days = sorted({date.fromisoformat(row[0]) for row in factors})
+        if not factor_days:
+            raise ValueError('因子结果没有有效截面')
+        positions = {day:i for i,day in enumerate(calendar)}
+        required_end = max((calendar[min(len(calendar)-1, positions[day]+horizon)]
+                            for day in factor_days if day in positions), default=factor_days[-1])
+        daily = client.read('tushare.cn.stock.daily', start=factor_days[0], end=required_end)
+        adjustment = client.read('tushare.cn.stock.adj_factor', start=factor_days[0], end=required_end)
+        closes = {(row['ts_code'], row['trade_date']): row['close'] for row in daily.select(['ts_code','trade_date','close']).to_pylist()}
+        prices = {}
+        for row in adjustment.select(['ts_code','trade_date','adj_factor']).to_pylist():
+            key = row['ts_code'], row['trade_date']
+            close, factor = closes.get(key), row['adj_factor']
+            if close is not None and factor is not None:
+                value = float(close)*float(factor)
+                if value > 0:
+                    prices[key] = value
+        result = calculate(factors, calendar, prices, horizon=horizon, groups=groups)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, f'未来收益数据读取失败：{exc}') from exc
+    result.update(generated_at=datetime.now(timezone.utc).isoformat(),
+                  label='复权收盘价未来收益', price_coverage_end=str(last_available),
+                  group_return_horizon=1)
+    write(target, result)
+    return result
