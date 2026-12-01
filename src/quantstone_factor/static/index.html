@@ -4,12 +4,11 @@
 <main><div id="factor-notice" role="alert" hidden></div>
 <nav class="factor-domain-nav" aria-label="因子模块"><a href="/factors" data-factor-area="research">因子开发</a><a href="/factors/library" data-factor-area="library">因子库</a><a href="/factors/reviews" data-factor-area="reviews">入库审批</a></nav>
 <section id="factor-list-view">
-  <p class="breadcrumb">工作区 / 因子开发</p>
-  <div class="page-heading"><div><h1>因子开发</h1><p class="subhead">编写因子、生成因子值并检测预测能力。</p></div><div class="research-create-actions"><button id="factor-folder-new" class="secondary">＋ 新建文件夹</button><button id="factor-new" class="primary"><span>＋</span> 新建因子</button></div></div>
   <section class="strategy-card factor-list-card">
     <div class="toolbar">
       <div class="search-box"><span>⌕</span><label class="sr-only" for="factor-search">搜索因子</label><input id="factor-search" type="search" placeholder="搜索因子名称、说明或标签"></div>
       <div class="filters"><label>计算状态<select id="factor-status-filter"><option value="">全部状态</option><option value="unrun">未计算</option><option value="running">计算中</option><option value="completed">已完成</option><option value="failed">失败或中断</option></select></label><label>排序<select id="factor-sort"><option value="updated">最近修改</option><option value="recent_run">最近计算</option><option value="name">因子名称</option></select></label></div>
+      <div class="research-create-actions"><button id="factor-folder-new" class="secondary">＋ 新建文件夹</button><button id="factor-new" class="primary"><span>＋</span> 新建因子</button></div>
     </div>
     <div class="strategy-table-wrap factor-table-wrap">
       <table class="strategy-table factor-list-table"><thead><tr><th>因子</th><th>计算方式</th><th>最近计算</th><th>计算次数</th><th>检测记录</th><th>最后修改</th></tr></thead><tbody id="factor-list"></tbody></table>

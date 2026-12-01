@@ -174,3 +174,8 @@
 .factor-copy{border:0;background:transparent;padding:2px 5px;color:var(--blue);font:inherit;font-size:12px;white-space:nowrap}.factor-copy:hover{background:#eaf0fc;border-radius:3px}
 
 .factor-copy{display:grid;place-items:center;width:23px;height:23px;padding:3px;border:0;background:transparent;color:#8290a4;opacity:0;flex-shrink:0}.factor-copy svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.factor-list-row:hover .factor-copy,.factor-copy:focus-visible{opacity:1}.factor-copy:hover{color:var(--blue)}
+
+#factor-list-view .toolbar{flex-wrap:wrap;gap:12px;padding-bottom:14px}
+#factor-list-view .filters{margin-left:auto}
+#factor-list-view .research-create-actions{flex-shrink:0}
+@media(max-width:760px){#factor-list-view .search-box{width:100%}#factor-list-view .filters{margin-left:0;flex-wrap:wrap}#factor-list-view .research-create-actions{margin-left:auto;flex-wrap:wrap}}
