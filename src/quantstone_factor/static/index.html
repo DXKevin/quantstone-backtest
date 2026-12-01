@@ -43,7 +43,7 @@
     <div class="detection-history-table"><table><thead><tr><th>编号</th><th>检测时间</th><th>收益周期</th><th>分组数量</th><th>平均 Rank IC</th><th>Rank ICIR</th><th>正 IC 占比</th><th>方向</th><th>IC 截面数</th><th>状态</th></tr></thead><tbody id="detection-history"></tbody></table><div id="detection-history-empty" class="empty-state compact">暂无检测记录</div></div>
   </section>
   <div id="detection-state" class="detection-selection" role="status"></div>
-  <div id="detection-empty" class="detection-placeholder"><span class="record-spinner" aria-hidden="true"></span><strong id="detection-empty-title">尚未进行因子检测</strong><p id="detection-empty-detail">选择收益周期和分组数量，开始检测。</p></div>
+  <div id="detection-empty" class="detection-placeholder"><span class="record-spinner" aria-hidden="true"></span><strong id="detection-empty-title">尚未进行因子检测</strong><p id="detection-empty-detail">选择收益周期和分组数量，开始检测。</p><div id="detection-progress" class="detection-progress" role="progressbar" aria-label="因子检测处理中" hidden><span></span></div></div>
   <div id="detection-content" hidden>
     <section class="detection-card detection-ic-card">
       <div class="chart-heading ic-heading"><h3>Rank IC</h3><div id="detection-metrics" class="section-metrics"></div></div><div class="ic-axis-legend"><span>累计 IC · 左轴</span><span>每日 IC · 右轴</span></div>

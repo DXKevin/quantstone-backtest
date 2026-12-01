@@ -75,6 +75,16 @@ def main():
                     page.locator('#detection-history-toggle').click()
                     expect(page.locator('.detection-history')).to_be_visible()
                     expect(page.locator('#detection-history-empty')).to_be_visible()
+                    pending=[]
+                    page.route('**/api/factor-runs/*/detections', lambda route: pending.append(route) if route.request.method=='POST' else route.continue_())
+                    page.locator('#detection-run').click()
+                    expect(page.locator('#detection-progress')).to_be_visible()
+                    expect(page.locator('#detection-run')).to_be_disabled()
+                    assert pending
+                    pending[0].fulfill(status=422,content_type='application/json',body='{"detail":"测试检测失败"}')
+                    expect(page.locator('#detection-progress')).not_to_be_visible()
+                    expect(page.locator('#detection-run')).to_be_enabled()
+                    page.unroute('**/api/factor-runs/*/detections')
                     page.locator('#factor-section-tab').click()
                     with page.expect_download() as download:
                         page.locator('#factor-download').click()

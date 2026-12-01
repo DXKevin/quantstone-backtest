@@ -283,7 +283,7 @@
 @media(max-width:1000px){#factor-section .data-analysis-layout{grid-template-columns:1fr}#factor-section .factor-charts{display:grid;grid-template-columns:1fr 1fr}#factor-section .data-analysis-details .factor-table-wrap{max-height:420px}}
 @media(max-width:600px){#factor-section .factor-charts{grid-template-columns:1fr}#factor-section .data-analysis-details .factor-toolbar{flex-wrap:wrap}}
 
-#section-distribution svg text{font-size:16px}
+#section-distribution svg text{font-size:12px}
 
 /* Record navigation and analysis tabs share one compact header. */
 .factor-page #factor-result .result-titlebar{display:flex;align-items:center;gap:12px;min-height:40px;padding:0;margin:0 0 8px!important;border-bottom:1px solid #dce1e8;flex-wrap:wrap}
@@ -300,3 +300,7 @@
 #factor-section .data-scope-row .factor-toolbar strong{font-size:13px;margin-right:2px}
 #factor-section .data-scope-row .section-metrics{border:0;margin:0;padding:0;gap:5px 0}
 #factor-section .data-scope-row .section-metrics>div{padding:0 10px}
+
+.detection-progress{position:relative;overflow:hidden;width:min(480px,80%);height:6px;border-radius:3px;background:#e6edf8;margin:20px auto 0}
+.detection-progress span{position:absolute;top:0;bottom:0;width:35%;border-radius:3px;background:#4c78df;animation:record-progress 1.6s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.detection-progress span{animation:none;left:0;width:100%;opacity:.55}}
