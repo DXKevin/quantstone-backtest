@@ -21,10 +21,9 @@
 <section id="factor-library-view" class="factor-domain-view" hidden><div class="page-heading"><div><h1>因子库</h1><p class="subhead">查询经过审批并正式发布的因子版本。</p></div></div><div class="empty-state factor-domain-empty"><div>⌁</div><strong>尚无已发布因子</strong><p>审批通过的因子版本会出现在这里。</p></div></section>
 <section id="factor-reviews-view" class="factor-domain-view" hidden><div class="page-heading"><div><h1>入库审批</h1><p class="subhead">管理因子提交、检测结论、版本和发布记录。</p></div></div><div class="empty-state factor-domain-empty"><div>⌁</div><strong>暂无入库申请</strong><p>从因子开发工作台提交后，可在这里完成审批。</p></div></section>
 <section id="factor-workspace" hidden>
-<div class="factor-workspace-heading"><a href="/factors">‹ 因子列表</a><input id="factor-name" aria-label="因子名称" placeholder="因子名称"><span id="factor-save-state"></span><button id="factor-save" class="secondary">保存</button></div>
 <nav class="factor-tabs factor-workspace-tabs" aria-label="因子工作区"><button data-factor-tab="develop" aria-pressed="true">因子代码</button><button data-factor-tab="history" aria-pressed="false">计算记录</button></nav>
 <section id="factor-develop"><div class="factor-development">
-<section class="factor-source"><div class="factor-code-toolbar"><button id="factor-compile" type="button">编译</button><span id="factor-compile-state">尚未编译</span></div><div id="factor-code"></div><div id="factor-native" hidden><label>可执行程序路径<input id="factor-executable" placeholder="/path/to/target/release/factor"></label><p>选择已编译的 Rust 或其他本地程序。</p></div></section>
+<section class="factor-source"><div class="factor-code-toolbar"><button id="factor-compile" type="button">编译</button><span id="factor-compile-state">尚未编译</span><span id="factor-save-state"></span><button id="factor-save" type="button">保存</button></div><div id="factor-code"></div><div id="factor-native" hidden><label>可执行程序路径<input id="factor-executable" placeholder="/path/to/target/release/factor"></label><p>选择已编译的 Rust 或其他本地程序。</p></div></section>
 <aside class="factor-run-sidebar">
 <section class="factor-run-config"><div class="factor-panel-heading"><strong>计算区间</strong><button id="factor-run" class="primary">计算因子</button></div>
 <div class="factor-date-fields"><label>开始日期<input type="date" id="factor-start"></label><label>结束日期<input type="date" id="factor-end"></label></div>

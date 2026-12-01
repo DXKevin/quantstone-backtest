@@ -95,6 +95,18 @@ class FolderRename(BaseModel):
         return normalize_folder(value)
 
 
+class FactorRename(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+    @field_validator('name')
+    @classmethod
+    def clean_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError('请输入因子名称')
+        return value
+
+
 class RunInput(BaseModel):
     start: date
     end: date

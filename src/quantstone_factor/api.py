@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
-from .models import DetectionInput, FactorInput, FolderRename, RunInput
+from .models import DetectionInput, FactorInput, FactorRename, FolderRename, RunInput
 from .storage import read
 from .analysis import describe
 from .detection import calculate
@@ -61,6 +61,11 @@ def compile_factor(identifier: str, request: Request):
 @router.post('/api/factor-folders/rename')
 def rename_folder(data: FolderRename, request: Request):
     return invoke(request.app.state.factors.rename_folder, data.current, data.replacement)
+
+
+@router.patch('/api/factors/{identifier}/name')
+def rename_factor(identifier: str, data: FactorRename, request: Request):
+    return invoke(request.app.state.factors.rename, identifier, data.name)
 
 
 @router.get('/api/factors/{identifier}/runs')

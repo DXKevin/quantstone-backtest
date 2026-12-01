@@ -114,6 +114,12 @@ def test_factor_folders_and_domain_pages(tmp_path):
         assert client.post('/api/factor-folders/rename', headers=headers,
                            json={'current': '不存在', 'replacement': '新目录'}).status_code == 404
         assert client.get('/api/factors/' + second['id']).json()['folder'] == '其他目录'
+        renamed_factor = client.patch('/api/factors/' + second['id'] + '/name', headers=headers,
+                                      json={'name': '  短期反转  '})
+        assert renamed_factor.status_code == 200
+        assert renamed_factor.json()['name'] == '短期反转'
+        assert client.patch('/api/factors/' + second['id'] + '/name', headers=headers,
+                            json={'name': '   '}).status_code == 422
         assert client.get('/factors/library').status_code == 200
         assert client.get('/factors/reviews').status_code == 200
 

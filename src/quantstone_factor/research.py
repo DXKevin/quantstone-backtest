@@ -96,6 +96,15 @@ class Research:
                 write(self.projects / factor['id'] / 'factor.json', factor)
         return {'current': current, 'replacement': replacement, 'factor_count': len(matches)}
 
+    def rename(self, identifier, name):
+        with self.lock:
+            path = self.path(self.projects, identifier)
+            row = read(path / 'factor.json')
+            row['name'] = name
+            row['updated_at'] = now()
+            write(path / 'factor.json', row)
+            return self.get(identifier)
+
     def save(self, data, identifier=None):
         with self.lock:
             previous = self.get(identifier) if identifier else None
