@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from quantstone_backtest.api import create_app
 from quantstone_factor.models import FactorInput, RunInput
 from quantstone_factor.research import Research
-from quantstone_factor.storage import read
+from quantstone_factor.storage import read, write
 
 
 CODE = '''
@@ -36,7 +36,10 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
     headers = {'X-Quantstone-Client': 'workbench'}
     with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
         assert client.post('/api/factors', json={'name':'test'}).status_code == 403
-        factor = client.post('/api/factors', headers=headers, json={'name':'fixture', 'code':CODE}).json()
+        factor = client.post('/api/factors', headers=headers,
+                             json={'name':'fixture', 'code':CODE,
+                                   'tags':[' 动量 ', '日频', '动量']}).json()
+        assert factor['tags'] == ['动量', '日频']
         assert client.get('/factors/'+factor['id']).status_code == 200
         response = client.post(f"/api/factors/{factor['id']}/runs", headers=headers,
                                json={'start':'2026-01-05','end':'2026-01-06'})
@@ -55,8 +58,10 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         assert rows['items'][0]['value'] is None
         assert client.get(f"/api/factor-runs/{run['id']}/download").content[:4] == b'PAR1'
         assert len(client.get(f"/api/factors/{factor['id']}/runs").json()) == 1
+        write(tmp_path / 'factor-runs' / run['id'] / 'detection-20-10.json', {'fixture': True})
         listed = client.get('/api/factors').json()
         assert listed[0]['run_count'] == 1
+        assert listed[0]['detection_count'] == 1
         assert listed[0]['latest_run']['id'] == run['id']
         assert listed[0]['latest_run']['status'] == 'completed'
         assert client.get('/api/runs').json() == []

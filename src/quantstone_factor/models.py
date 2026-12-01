@@ -12,6 +12,19 @@ def normalize_folder(value: str) -> str:
     return '/'.join(parts)
 
 
+def normalize_tags(values: list[str]) -> list[str]:
+    tags = []
+    for value in values:
+        tag = value.strip()
+        if tag and tag not in tags:
+            tags.append(tag)
+    if len(tags) > 12:
+        raise ValueError('因子标签最多 12 个')
+    if any(len(tag) > 24 for tag in tags):
+        raise ValueError('单个因子标签最多 24 个字符')
+    return tags
+
+
 TEMPLATE = '''"""从本地 CSV 读取因子值。请配置 input_path 并替换为自己的计算逻辑。
 CSV 列：symbol, as_of, available_at, value；时间必须包含时区。
 例如：000001.SZ,2026-01-05T09:24:59+08:00,2026-01-05T09:25:00+08:00,1.2
@@ -52,11 +65,17 @@ class FactorInput(BaseModel):
     params: dict = Field(default_factory=lambda: {'input_path': ''})
     display_format: Literal['number', 'percent'] = 'number'
     folder: str = Field(default='默认目录', max_length=120)
+    tags: list[str] = Field(default_factory=list)
 
     @field_validator('folder')
     @classmethod
     def clean_folder(cls, value):
         return normalize_folder(value)
+
+    @field_validator('tags')
+    @classmethod
+    def clean_tags(cls, value):
+        return normalize_tags(value)
 
     @model_validator(mode='after')
     def valid(self):

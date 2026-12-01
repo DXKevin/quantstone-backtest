@@ -46,6 +46,7 @@ class Research:
             path = self.path(self.projects, identifier)
             row = read(path / 'factor.json')
             row.setdefault('folder', '默认目录')
+            row.setdefault('tags', [])
             row['code'] = (path / 'factor.py').read_text(encoding='utf-8')
             row['directory'] = str(path)
             return row
@@ -55,13 +56,18 @@ class Research:
             factors = [read(p) for p in self.projects.glob('*/factor.json')]
             runs = [read(p) for p in self.runs.glob('*/run.json')]
             by_factor = {}
+            detections_by_run = {}
+            for path in self.runs.glob('*/detection-*-*.json'):
+                detections_by_run[path.parent.name] = detections_by_run.get(path.parent.name, 0) + 1
             for run in runs:
                 by_factor.setdefault(run['factor_id'], []).append(run)
             for factor in factors:
                 factor.setdefault('folder', '默认目录')
+                factor.setdefault('tags', [])
                 history = sorted(by_factor.get(factor['id'], []),
                                  key=lambda x: x['created_at'], reverse=True)
                 factor['run_count'] = len(history)
+                factor['detection_count'] = sum(detections_by_run.get(run['id'], 0) for run in history)
                 factor['latest_run'] = ({key: history[0].get(key) for key in
                                          ('id', 'status', 'created_at', 'start', 'end')}
                                         if history else None)
