@@ -50,7 +50,7 @@ def run_browser(base_url: str) -> None:
 
         page.goto(base_url, wait_until="networkidle")
         expect(page).to_have_url(base_url.rstrip("/") + "/strategies")
-        expect(page.get_by_role("heading", name="策略研究", exact=True)).to_be_visible()
+        expect(page.locator("#strategy-view .research-tabs")).to_be_visible()
         page.get_by_role("button", name="新建策略").click()
         page.locator("#new-name").fill("浏览器隔离验证")
         page.locator("#new-description").fill("由冒烟测试创建，退出后随临时目录删除")

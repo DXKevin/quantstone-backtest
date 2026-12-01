@@ -15,8 +15,6 @@
 <main>
 <div id="notice" role="alert" hidden></div>
 <section id="strategy-view" class="view">
-  <p class="breadcrumb">工作区 / 策略研究</p>
-  <div class="page-heading"><div><h1>策略研究</h1><p class="subhead">从策略假设到历史验证，管理每一次研究。</p></div><div class="research-create-actions"><button id="strategy-folder-new" class="secondary">＋ 新建文件夹</button><button id="new-strategy-button" class="primary"><span>＋</span> 新建策略</button></div></div>
   <div class="research-tabs" aria-label="策略分类">
     <button data-scope="all" aria-pressed="true">全部策略 <span id="strategy-total">—</span></button>
     <button data-scope="running" aria-pressed="false">运行中 <span id="run-running">—</span></button>
@@ -27,6 +25,7 @@
     <div class="toolbar">
       <div class="search-box"><span>⌕</span><label class="sr-only" for="strategy-search">搜索策略</label><input id="strategy-search" type="search" placeholder="搜索策略名称、说明或标签"></div>
       <div class="filters"><label>品种<select id="instrument-filter"><option value="">全部品种</option><option value="stock">股票</option></select></label><label>市场<select id="market-filter"><option value="">全部市场</option><option>A股</option></select></label><label>频率<select id="frequency-filter"><option value="">全部频率</option><option>日线</option><option>分钟</option><option>日线 + 分钟</option></select></label><label>状态<select id="status-filter"><option value="">全部状态</option><option value="active">启用中</option><option value="archived">已归档</option></select></label></div>
+      <div class="research-create-actions"><button id="strategy-folder-new" class="secondary">＋ 新建文件夹</button><button id="new-strategy-button" class="primary"><span>＋</span> 新建策略</button></div>
     </div>
     <div class="strategy-table-wrap">
       <table class="strategy-table"><thead><tr><th>策略</th><th>品种 / 市场 / 频率</th><th>标签</th><th>最近回测</th><th>回测次数</th><th>最后修改</th></tr></thead><tbody id="strategy-list"></tbody></table>
