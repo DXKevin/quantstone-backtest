@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
-from .models import FactorInput, RunInput
+from .models import FactorInput, FolderRename, RunInput
 from .storage import read
 from .analysis import describe
 from .detection import calculate
@@ -27,6 +27,8 @@ def invoke(fn, *args):
 
 
 @router.get('/factors')
+@router.get('/factors/library')
+@router.get('/factors/reviews')
 @router.get('/factors/{identifier}')
 def page():
     return FileResponse(Path(__file__).parent / 'static/index.html', headers={'Cache-Control': 'no-cache'})
@@ -50,6 +52,11 @@ def get(identifier: str, request: Request):
 @router.put('/api/factors/{identifier}')
 def save(identifier: str, data: FactorInput, request: Request):
     return invoke(request.app.state.factors.save, data, identifier)
+
+
+@router.post('/api/factor-folders/rename')
+def rename_folder(data: FolderRename, request: Request):
+    return invoke(request.app.state.factors.rename_folder, data.current, data.replacement)
 
 
 @router.get('/api/factors/{identifier}/runs')

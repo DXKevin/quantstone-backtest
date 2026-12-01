@@ -71,6 +71,29 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         assert client.get(f"/api/factor-runs/{run['id']}/cross-section?day=2026-01-04").status_code == 422
 
 
+def test_factor_folders_and_domain_pages(tmp_path):
+    headers = {'X-Quantstone-Client': 'workbench'}
+    with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
+        first = client.post('/api/factors', headers=headers,
+                            json={'name': '动量', 'folder': ' 价量因子\\动量 '}).json()
+        second = client.post('/api/factors', headers=headers,
+                             json={'name': '反转', 'folder': '其他目录'}).json()
+        assert first['folder'] == '价量因子/动量'
+        renamed = client.post('/api/factor-folders/rename', headers=headers,
+                              json={'current': '价量因子/动量', 'replacement': '价量因子/趋势'})
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()['factor_count'] == 1
+        assert client.get('/api/factors/' + first['id']).json()['folder'] == '价量因子/趋势'
+        conflict = client.post('/api/factor-folders/rename', headers=headers,
+                               json={'current': '价量因子/趋势', 'replacement': '其他目录'})
+        assert conflict.status_code == 422
+        assert client.post('/api/factor-folders/rename', headers=headers,
+                           json={'current': '不存在', 'replacement': '新目录'}).status_code == 404
+        assert client.get('/api/factors/' + second['id']).json()['folder'] == '其他目录'
+        assert client.get('/factors/library').status_code == 200
+        assert client.get('/factors/reviews').status_code == 200
+
+
 @pytest.mark.parametrize('change, message', [
     ('"value":2', 'NaN'),
     ('"available_at":"2026-01-05T09:25:00+08:00"', 'available_at'),

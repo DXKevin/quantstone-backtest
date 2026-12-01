@@ -1,6 +1,15 @@
 from datetime import date
 from typing import Literal
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+def normalize_folder(value: str) -> str:
+    parts = [part.strip() for part in value.replace('\\', '/').split('/') if part.strip()]
+    if not parts:
+        return '默认目录'
+    if any(part in {'.', '..'} for part in parts):
+        raise ValueError('因子目录不能包含 . 或 ..')
+    return '/'.join(parts)
 
 
 TEMPLATE = '''"""从本地 CSV 读取因子值。请配置 input_path 并替换为自己的计算逻辑。
@@ -42,6 +51,12 @@ class FactorInput(BaseModel):
     executable: str = ''
     params: dict = Field(default_factory=lambda: {'input_path': ''})
     display_format: Literal['number', 'percent'] = 'number'
+    folder: str = Field(default='默认目录', max_length=120)
+
+    @field_validator('folder')
+    @classmethod
+    def clean_folder(cls, value):
+        return normalize_folder(value)
 
     @model_validator(mode='after')
     def valid(self):
@@ -49,6 +64,16 @@ class FactorInput(BaseModel):
         if not self.name:
             raise ValueError('请输入因子名称')
         return self
+
+
+class FolderRename(BaseModel):
+    current: str = Field(min_length=1, max_length=120)
+    replacement: str = Field(min_length=1, max_length=120)
+
+    @field_validator('current', 'replacement')
+    @classmethod
+    def clean_folder(cls, value):
+        return normalize_folder(value)
 
 
 class RunInput(BaseModel):

@@ -45,6 +45,7 @@ class Research:
         with self.lock:
             path = self.path(self.projects, identifier)
             row = read(path / 'factor.json')
+            row.setdefault('folder', '默认目录')
             row['code'] = (path / 'factor.py').read_text(encoding='utf-8')
             row['directory'] = str(path)
             return row
@@ -57,6 +58,7 @@ class Research:
             for run in runs:
                 by_factor.setdefault(run['factor_id'], []).append(run)
             for factor in factors:
+                factor.setdefault('folder', '默认目录')
                 history = sorted(by_factor.get(factor['id'], []),
                                  key=lambda x: x['created_at'], reverse=True)
                 factor['run_count'] = len(history)
@@ -64,6 +66,23 @@ class Research:
                                          ('id', 'status', 'created_at', 'start', 'end')}
                                         if history else None)
             return sorted(factors, key=lambda x: x['updated_at'], reverse=True)
+
+    def rename_folder(self, current, replacement):
+        with self.lock:
+            factors = [read(p) for p in self.projects.glob('*/factor.json')]
+            for factor in factors:
+                factor.setdefault('folder', '默认目录')
+            matches = [factor for factor in factors if factor['folder'] == current]
+            if not matches:
+                raise KeyError(current)
+            if current != replacement and any(factor['folder'] == replacement for factor in factors):
+                raise ValueError('同名因子目录已存在')
+            updated_at = now()
+            for factor in matches:
+                factor['folder'] = replacement
+                factor['updated_at'] = updated_at
+                write(self.projects / factor['id'] / 'factor.json', factor)
+        return {'current': current, 'replacement': replacement, 'factor_count': len(matches)}
 
     def save(self, data, identifier=None):
         with self.lock:
