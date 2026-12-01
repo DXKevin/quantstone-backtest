@@ -353,3 +353,5 @@ npm run build:web
 - FastAPI/Starlette 当前测试客户端使用 `httpx2`；开发依赖不得退回旧 `httpx`，否则 `TestClient` 会告警并可能阻塞。GitHub Actions 使用 Node 24 版本的 `actions/checkout@v7` 与 `actions/setup-python@v7`。
 - 写接口测试必须携带 `X-Quantstone-Client: workbench`，与浏览器工作台的本地写保护保持一致。全套 165 项 Python 测试、TypeScript 检查、前端构建及生成物一致性检查通过。
 - `src/quantstone_backtest.egg-info` 属于安装生成物，已由 `*.egg-info/` 忽略并清理，不作为项目源码维护。
+
+- 正式因子计算在创建记录前复用编译校验，校验失败不创建任务；等待页采用全宽进度、单行状态信息与全宽可滚动日志。更新后端接口后须更新运行服务并核实 OpenAPI，避免新静态页面请求旧进程出现 405。

@@ -174,6 +174,7 @@ class Research:
                 raise ValueError('研究服务正在关闭')
             if len(self.active) >= 2:
                 raise ValueError('已有两个因子计算任务运行中，请等待或取消任务')
+            self.compile(identifier)
             factor = self.get(identifier)
             executable = None
             if factor['runtime'] == 'native':

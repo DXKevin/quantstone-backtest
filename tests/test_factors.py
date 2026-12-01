@@ -92,6 +92,10 @@ def test_factor_compile_reports_invalid_code_without_creating_run(tmp_path):
         response = client.post(f"/api/factors/{factor['id']}/compile", headers=headers)
         assert response.status_code == 422
         assert 'SyntaxError' in response.text
+        response = client.post(f"/api/factors/{factor['id']}/runs", headers=headers,
+                               json={'start': '2026-01-01', 'end': '2026-01-05'})
+        assert response.status_code == 422
+        assert 'SyntaxError' in response.text
         assert client.get(f"/api/factors/{factor['id']}/runs").json() == []
 
 
