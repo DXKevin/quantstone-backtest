@@ -251,3 +251,8 @@
 #factor-detection .ic-heading #detection-metrics strong{font-size:13px;font-weight:600;color:#35465b}
 .ic-axis-legend{display:flex;justify-content:space-between;padding:0 50px 2px;font-size:11px;color:#758196}
 .detection-group-layout .chart-legend{font-weight:500}
+
+#detection-group-legend button{border:0;background:transparent;padding:1px 3px;min-height:0;line-height:18px;font:inherit;cursor:pointer;border-radius:3px}
+#detection-group-legend button[aria-pressed="false"]{opacity:.4;text-decoration:line-through}
+#detection-group-legend button:hover{background:#edf1f7}
+#detection-group-legend button:focus-visible{outline:2px solid #547cb8;outline-offset:1px}
