@@ -20,4 +20,4 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build:web
-      - run: git diff --exit-code -- src/quantstone_backtest/static/app.js src/quantstone_backtest/static/editor.js
+      - run: git diff --exit-code -- src/quantstone_backtest/static/app.js src/quantstone_backtest/static/editor.js src/quantstone_backtest/static/simulations.js src/quantstone_factor/static/factor.js

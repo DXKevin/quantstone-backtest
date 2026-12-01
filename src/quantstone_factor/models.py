@@ -1,0 +1,61 @@
+from datetime import date
+from typing import Literal
+from pydantic import BaseModel, Field, model_validator
+
+
+TEMPLATE = '''"""从本地 CSV 读取因子值。请配置 input_path 并替换为自己的计算逻辑。
+CSV 列：symbol, as_of, available_at, value；时间必须包含时区。
+例如：000001.SZ,2026-01-05T09:24:59+08:00,2026-01-05T09:25:00+08:00,1.2
+"""
+import csv
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+
+def compute(context):
+    source = context.params.get("input_path", "")
+    if not source:
+        raise ValueError("请在参数中设置 input_path，或编写自己的因子计算逻辑")
+    batch = []
+    with open(source, encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            stamp = datetime.fromisoformat(row["as_of"])
+            if stamp.utcoffset() is None:
+                raise ValueError("as_of 必须包含时区")
+            day = stamp.astimezone(ZoneInfo("Asia/Shanghai")).date()
+            if context.start <= day <= context.end:
+                row["value"] = float(row["value"]) if row["value"] else None
+                batch.append(row)
+            if len(batch) >= 10000:
+                context.emit(batch)
+                batch = []
+    context.emit(batch)
+    context.log("因子计算完成")
+'''
+
+
+class FactorInput(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default='', max_length=4000)
+    runtime: Literal['python', 'native'] = 'python'
+    code: str = Field(default=TEMPLATE, max_length=500000)
+    executable: str = ''
+    params: dict = Field(default_factory=lambda: {'input_path': ''})
+
+    @model_validator(mode='after')
+    def valid(self):
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError('请输入因子名称')
+        return self
+
+
+class RunInput(BaseModel):
+    start: date
+    end: date
+
+    @model_validator(mode='after')
+    def valid(self):
+        if self.end < self.start:
+            raise ValueError('结束日期不能早于开始日期')
+        return self

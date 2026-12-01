@@ -17,6 +17,8 @@ from .excel_export import export_workbook
 from .jobs import JobManager
 from .simulations import SimulationCreate, SimulationManager, SimulationUpdate
 from .strategies import FolderRename, StrategyInput, StrategyStore, StrategyUpdate
+from quantstone_factor.research import Research
+from quantstone_factor.api import router as factor_router
 
 
 class StrategyCompileRequest(BaseModel):
@@ -63,14 +65,18 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
     async def lifespan(app):
         app.state.jobs = JobManager(root, strategy_root=strategy_root)
         app.state.strategies = StrategyStore(strategy_root)
+        app.state.factors = Research(root.parent)
         app.state.simulations = SimulationManager(
             simulation_root, app.state.jobs, data_source=data_source,
         )
         yield
         app.state.simulations.close()
+        app.state.factors.close()
         app.state.jobs.close()
 
     app = FastAPI(title="QuantStone Research", lifespan=lifespan)
+    app.include_router(factor_router)
+    app.mount('/factor-assets', StaticFiles(directory=Path(__file__).parent.parent / 'quantstone_factor/static'), name='factor-assets')
 
     @app.middleware("http")
     async def local_write_guard(request: Request, call_next):

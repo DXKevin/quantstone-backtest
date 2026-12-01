@@ -1,0 +1,170 @@
+"""Private factor projects and isolated runs; no backtest-engine dependency."""
+import hashlib
+import os
+from pathlib import Path
+import signal
+import shutil
+import subprocess
+import sys
+import threading
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from .storage import read, write, tail
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+class Research:
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+        self.projects = self.root / 'factors'
+        self.runs = self.root / 'factor-runs'
+        self.projects.mkdir(parents=True, exist_ok=True)
+        self.runs.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
+        self.active = {}
+        self.closed = False
+        for path in self.runs.glob('*/run.json'):
+            row = read(path)
+            if row['status'] == 'running':
+                row.update(status='interrupted', finished_at=now())
+                write(path, row)
+
+    def path(self, root, identifier):
+        if len(identifier) != 32 or any(c not in '0123456789abcdef' for c in identifier):
+            raise KeyError(identifier)
+        path = root / identifier
+        if not path.is_dir():
+            raise KeyError(identifier)
+        return path
+
+    def get(self, identifier):
+        with self.lock:
+            path = self.path(self.projects, identifier)
+            row = read(path / 'factor.json')
+            row['code'] = (path / 'factor.py').read_text(encoding='utf-8')
+            row['directory'] = str(path)
+            return row
+
+    def list(self):
+        with self.lock:
+            return sorted([read(p) for p in self.projects.glob('*/factor.json')],
+                          key=lambda x: x['updated_at'], reverse=True)
+
+    def save(self, data, identifier=None):
+        with self.lock:
+            previous = self.get(identifier) if identifier else None
+            identifier = identifier or uuid4().hex
+            path = self.projects / identifier
+            path.mkdir(exist_ok=True)
+            row = data.model_dump(exclude={'code'})
+            row.update(id=identifier, created_at=previous['created_at'] if previous else now(), updated_at=now())
+            # API readers and submissions share the lock with edits.
+            (path / 'factor.py').write_text(data.code, encoding='utf-8')
+            write(path / 'factor.json', row)
+            return self.get(identifier)
+
+    def history(self, identifier):
+        self.path(self.projects, identifier)
+        with self.lock:
+            rows = [read(p) for p in self.runs.glob('*/run.json')]
+        return sorted((r for r in rows if r['factor_id'] == identifier), key=lambda r: r['created_at'], reverse=True)
+
+    def run(self, identifier, config):
+        with self.lock:
+            if self.closed:
+                raise ValueError('研究服务正在关闭')
+            if len(self.active) >= 2:
+                raise ValueError('已有两个因子计算任务运行中，请等待或取消任务')
+            factor = self.get(identifier)
+            executable = None
+            if factor['runtime'] == 'native':
+                executable = Path(factor['executable']).expanduser()
+                if not executable.is_absolute() or not executable.is_file() or not os.access(executable, os.X_OK):
+                    raise ValueError('请选择存在且可执行的本地程序绝对路径')
+            run_id = uuid4().hex
+            path = self.runs / run_id
+            path.mkdir()
+            source = path / 'source'
+            source.mkdir()
+            hashes = {}
+            # Snapshot Python helpers, not input datasets or Rust target directories.
+            project = self.projects / identifier
+            for file in sorted(project.rglob('*.py')):
+                relative = file.relative_to(project)
+                if any(part in {'.venv', 'target', 'data', '.git', '__pycache__'} for part in relative.parts):
+                    continue
+                if file.resolve().is_relative_to(project):
+                    target = source / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(file, target)
+                    hashes[str(relative)] = hashlib.sha256(target.read_bytes()).hexdigest()
+            if executable:
+                shutil.copyfile(executable, path / 'program')
+                (path / 'program').chmod(0o700)
+                with (path / 'program').open('rb') as stream:
+                    hashes['program'] = hashlib.file_digest(stream, 'sha256').hexdigest()
+            snapshot = dict(factor, **config.model_dump(mode='json'), protocol=1, hashes=hashes)
+            write(path / 'config.json', snapshot)
+            row = dict(id=run_id, factor_id=identifier, name=factor['name'], status='running',
+                       start=snapshot['start'], end=snapshot['end'], created_at=now())
+            write(path / 'run.json', row)
+            try:
+                with (path / 'normal.log').open('ab') as out, (path / 'error.log').open('ab') as err:
+                    process = subprocess.Popen([sys.executable, '-u', '-m', 'quantstone_factor.worker', str(path)],
+                                               cwd=source, stdout=out, stderr=err, start_new_session=True)
+            except OSError as exc:
+                row.update(status='failed', error=str(exc), finished_at=now())
+                write(path / 'run.json', row)
+                return row
+            self.active[run_id] = process
+            threading.Thread(target=self._watch, args=(run_id, process), daemon=True).start()
+            return row
+
+    def _watch(self, identifier, process):
+        process.wait()
+        with self.lock:
+            path = self.runs / identifier
+            row = read(path / 'run.json')
+            if row['status'] == 'running':
+                row.update(status='completed' if process.returncode == 0 and (path / 'summary.json').exists() else 'failed', finished_at=now())
+                write(path / 'run.json', row)
+            self.active.pop(identifier, None)
+
+    def cancel(self, identifier):
+        with self.lock:
+            path = self.path(self.runs, identifier)
+            row = read(path / 'run.json')
+            if row['status'] == 'running':
+                row.update(status='cancelled', finished_at=now())
+                write(path / 'run.json', row)
+                process = self.active.get(identifier)
+                if process and process.poll() is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                        process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait()
+                    except ProcessLookupError:
+                        pass
+            return row
+
+    def detail(self, identifier):
+        with self.lock:
+            path = self.path(self.runs, identifier)
+            row = read(path / 'run.json')
+        for name in ['progress', 'summary']:
+            if (path / f'{name}.json').exists():
+                row[name] = read(path / f'{name}.json')
+        row['logs'] = {level: tail(path / f'{level}.log') for level in ['normal', 'warning', 'error']}
+        return row
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            for identifier in list(self.active):
+                self.cancel(identifier)

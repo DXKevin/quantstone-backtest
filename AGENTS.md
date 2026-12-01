@@ -7,7 +7,7 @@
 - 名称：`quantstone-research`；目录：`/home/quantadmin/project/quantstone-research`。
 - GitHub：`git@github.com:DXKevin/quantstone-research.git`，主分支 `main`。
 - 面向 A 股股票，支持日级、分钟级、模拟账户级事件驱动回测，方便未来扩展。
-- 当前回测模块核心、后端和策略使用 Python；计划中的因子计算允许 Python 或 Rust 独立程序，尚未实现。
+- 当前回测模块核心、后端和策略使用 Python；因子研究模块支持 Python 与 Rust 等本地可执行程序，独立子进程运行。
 - 三个业务核心：撮合引擎（交易所功能）、账户组件（券商账户功能）、策略编写与运行组件。
 - 必须有 Web 前端。策略可盘前或盘后选股，并于后续日内使用分钟信号交易。
 - 首版简化的是撮合价格与时点：日线策略可在 `after_trading` 基于完整当日日线选股，保存计划并在下一交易日09:30的 `handle_bar` 以 `price="open"` 下单、按当天开盘价尝试成交；不能据此删除订单、账户模块职责，也不能提前向策略暴露次日开盘价。
@@ -292,8 +292,17 @@ npm run build:web
 ### 2026-12-01 平台更名
 
 - 平台和主仓库更名为 quantstone-research，共用一个 Git 仓库与 Web。已有回测 Python 包/发行包 quantstone_backtest / quantstone-backtest 保留兼容，新增 quantstone-research 启动命令。
-- 因子研究 quantstone-factor、独立因子库 quantstone-factorlib 为已确认的模块方向，尚未实现；quantstone-data 仍为独立原始数据基础设施。因子库正式数据不要求写回数据项目。
+- 因子研究与因子库在同一个 quantstone-factor 领域模块内分别组织；当前已实现研究基础闭环，正式库与审批未实现。quantstone-data 仍为独立原始数据基础设施，因子库正式数据不要求写回数据项目。
 - 历史任务中用于运行的策略辅助模块路径已迁移到新目录；历史错误堆栈中的旧路径作为审计文本保留。旧目录兼容符号链接已移除，服务使用新目录启动，端口8010保持不变。
 - GitHub 已由用户更名，origin 使用 ssh://git@ssh.github.com:443/DXKevin/quantstone-research.git；用户服务 quantstone-research.service 使用仓库 deploy/ 下持久化模板，替代旧临时服务。
 - 迁移时校验774个私有文件哈希全部一致；服务可读取4个策略、80份回测记录及2个模拟盘。151项Python测试通过，包含此前实时成交API测试；此前TestClient阻塞在宿主环境未重现。TypeScript检查和构建通过。
 - 隔离浏览器冒烟通过：策略创建、编译预览、正式报告、图表网格、明细、Excel及响应式布局；未写入实际策略与报告目录。
+
+### 2026-12-01 因子研究第一版
+
+- 独立包 `src/quantstone_factor/` 提供私有工程、计算执行、结果校验与 API；统一 Web 导航新增 `/factors`。前端源码 `web/factor.ts`，构建产物位于因子模块 static；不依赖回测账户或撮合引擎。
+- Python compute(context) 支持批次输出、进度、正常/警告日志；native 模式支持已编译 Rust 等程序，通过任务 JSON 和输出 Parquet 对接。原始数据由因子自行读取，不复制原数据，不强制拆分计算。
+- 每次运行保存 Python 辅助源码/参数快照、源码哈希，native 保存程序副本与哈希。第三方依赖、输入数据版本尚未锁定；不能据此保证跨环境完全复现。支持任务取消与历史记录，结果不会覆盖旧批次。
+- 私有工程保存在 var/factors，任务及产物在 var/factor-runs，均禁止提交。正式因子库、审批、IC/收益标签/分组收益/中性化未实现；详情见 docs/factor-research.md。
+- 结果校验覆盖时区、可用时点、日期区间、重复键、非有限值；null 作为缺失保留并告警。质量页提供有效值占比、均值、总体标准差、每日统计、分布、分页筛选与 Parquet 导出。未指定预期股票池，不能把有效值占比称作覆盖率。
+- 158项Python测试通过；因子浏览器冒烟验证创建、编辑、运行、统计、过滤、历史和导出。测试均使用隔离临时数据，没有生成真实研究记录。
