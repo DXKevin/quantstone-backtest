@@ -1,13 +1,13 @@
-# QuantStone Backtest 项目上下文与协作约定
+# QuantStone Research 项目上下文与协作约定
 
 这是 AI 和开发者的首要入口。开始工作先读本文件、检查 Git 状态，再按任务阅读下方文档；不依赖聊天记录猜测项目现状。
 
 ## 项目标识与已确认要求
 
-- 名称：`quantstone-backtest`；目录：`/home/quantadmin/project/quantstone-backtest`。
-- GitHub：`git@github.com:DXKevin/quantstone-backtest.git`，主分支 `main`。
+- 名称：`quantstone-research`；目录：`/home/quantadmin/project/quantstone-research`。
+- GitHub：`git@github.com:DXKevin/quantstone-research.git`，主分支 `main`。
 - 面向 A 股股票，支持日级、分钟级、模拟账户级事件驱动回测，方便未来扩展。
-- 第一版核心、后端和策略使用 Python，不引入 Rust/PyO3/maturin；允许使用 PyArrow 等带原生实现的 Python 库。
+- 当前回测模块核心、后端和策略使用 Python；计划中的因子计算允许 Python 或 Rust 独立程序，尚未实现。
 - 三个业务核心：撮合引擎（交易所功能）、账户组件（券商账户功能）、策略编写与运行组件。
 - 必须有 Web 前端。策略可盘前或盘后选股，并于后续日内使用分钟信号交易。
 - 首版简化的是撮合价格与时点：日线策略可在 `after_trading` 基于完整当日日线选股，保存计划并在下一交易日09:30的 `handle_bar` 以 `price="open"` 下单、按当天开盘价尝试成交；不能据此删除订单、账户模块职责，也不能提前向策略暴露次日开盘价。
@@ -68,7 +68,7 @@
 npm ci
 npm run typecheck
 npm run build:web
-.venv/bin/quantstone-backtest --runs-dir var/runs
+.venv/bin/quantstone-research --runs-dir var/runs
 ```
 
 工作台默认监听 `0.0.0.0:8010`，支持局域网访问；允许私有/回环/链路本地 IP 与本机名，自定义局域网域名用 `--allowed-host` 追加。Host 校验不依赖 DNS。不可映射到公网。执行进程不是安全沙箱，只允许可信局域网用户运行策略。
@@ -288,3 +288,12 @@ npm run build:web
 - live.sqlite在追加逐笔成交的同一事务内维护按交易日汇总的买入金额、卖出金额和成交笔数；任务摘要只返回小型日汇总，不在高频轮询中传输全部逐笔成交。
 - 绩效概览运行中使用该汇总刷新每日成交柱状图，同时累计收益悬浮提示显示当日买卖金额；正式报告完成后仍切换到最终逐笔成交数据。
 - TypeScript类型检查与前端构建通过；新增增量成交跨批次汇总测试。当前环境的FastAPI TestClient在进入任意最小应用时阻塞，与本次业务代码无关，API专项测试需在修复测试依赖后补跑。
+
+### 2026-12-01 平台更名
+
+- 平台和主仓库更名为 quantstone-research，共用一个 Git 仓库与 Web。已有回测 Python 包/发行包 quantstone_backtest / quantstone-backtest 保留兼容，新增 quantstone-research 启动命令。
+- 因子研究 quantstone-factor、独立因子库 quantstone-factorlib 为已确认的模块方向，尚未实现；quantstone-data 仍为独立原始数据基础设施。因子库正式数据不要求写回数据项目。
+- 本地旧目录保留指向新目录的兼容符号链接，旧任务辅助模块绝对路径与检查点不批量重写。服务使用新目录启动，端口8010保持不变。
+- GitHub 已由用户更名，origin 使用 ssh://git@ssh.github.com:443/DXKevin/quantstone-research.git；用户服务 quantstone-research.service 使用仓库 deploy/ 下持久化模板，替代旧临时服务。
+- 迁移时校验774个私有文件哈希全部一致；服务可读取4个策略、80份回测记录及2个模拟盘。151项Python测试通过，包含此前实时成交API测试；此前TestClient阻塞在宿主环境未重现。TypeScript检查和构建通过。
+- 隔离浏览器冒烟通过：策略创建、编译预览、正式报告、图表网格、明细、Excel及响应式布局；未写入实际策略与报告目录。

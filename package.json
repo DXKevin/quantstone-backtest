@@ -1,5 +1,5 @@
 {
-  "name": "quantstone-backtest-web",
+  "name": "quantstone-research-web",
   "private": true,
   "scripts": {
     "build:app": "esbuild web/app.ts --bundle --format=iife --minify --legal-comments=inline --outfile=src/quantstone_backtest/static/app.js",

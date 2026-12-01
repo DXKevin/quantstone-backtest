@@ -70,7 +70,7 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
         app.state.simulations.close()
         app.state.jobs.close()
 
-    app = FastAPI(title="QuantStone Backtest", lifespan=lifespan)
+    app = FastAPI(title="QuantStone Research", lifespan=lifespan)
 
     @app.middleware("http")
     async def local_write_guard(request: Request, call_next):

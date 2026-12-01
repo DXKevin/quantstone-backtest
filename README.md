@@ -1,4 +1,6 @@
-# QuantStone Backtest
+# QuantStone Research
+
+统一量化研究平台，当前已实现策略回测和模拟盘。因子研究与独立因子库为后续模块，尚未实现；原始数据继续由独立的 quantstone-data 提供。
 
 策略研究首页支持整行点击进入独立策略页 `/strategies/{id}`，详情页可直接访问、刷新。策略代码、回测报告和历史记录共用固定的顶部导航，切换时页面结构不跳动。列表、新建策略和任务记录均区分品种与市场；目前只支持股票 / A股。
 
@@ -9,12 +11,12 @@ Python 回测核心与 TypeScript Web 前端组成的 A 股事件驱动、模拟
 ## 快速开始（Linux）
 
 ```bash
-cd /home/quantadmin/project/quantstone-backtest
+cd /home/quantadmin/project/quantstone-research
 python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
 # 使用真实行情时安装同级数据项目的 SDK：
 .venv/bin/python -m pip install -e ../quantstone-data/sdk/python
-.venv/bin/quantstone-backtest --runs-dir var/runs
+.venv/bin/quantstone-research --runs-dir var/runs
 ```
 
 服务默认监听 `0.0.0.0:8010`。同一局域网的电脑打开
@@ -28,7 +30,7 @@ hostname -I
 工作台允许回环地址、RFC 私有局域网 IP、本机主机名和链路本地地址，无需依赖 DNS。如果使用自定义局域网域名，显式加入浏览器使用的域名：
 
 ```bash
-.venv/bin/quantstone-backtest --allowed-host backtest.lan
+.venv/bin/quantstone-research --allowed-host backtest.lan
 ```
 
 只应在可信局域网开放 8010 端口，因为登录工作台的人可以运行 Python 策略代码。不要把该端口映射到公网。若系统启用了防火墙，还需仅向可信局域网网段放行 TCP 8010。
@@ -88,7 +90,7 @@ npm run build:web
 - [架构与执行规则](docs/architecture.md)
 - [数据契约与已知冲突](docs/data-contracts.md)
 - [策略编写接口](docs/strategy-api.md)
-- [GitHub 仓库](https://github.com/DXKevin/quantstone-backtest)
+- [GitHub 仓库](https://github.com/DXKevin/quantstone-research)
 
 模拟盘落后于当前日期时，可在详情顶部点击“更新至最新”。系统依次补齐交易日，将结果追加到同一个模拟盘，支持查看进度、取消和再次继续。收盘前不推进当日；所需数据缺失时停止并保留最后成功结果。当前优先使用版本校验的本地检查点续跑；旧报告首次接续或状态无法恢复时回退完整重放并记录原因。
 
@@ -100,3 +102,19 @@ npm run build:web
 - 检查点只允许读取服务自身生成的可信文件，不接受外部上传。文件句柄、生成器等状态不能续存；任意第三方模块内部状态与外部服务副作用不保证恢复。续跑保留既有历史，不自动追溯上游历史行情修订。
 - 报告页面首次请求 `?view=summary`，交易、历史持仓和日志切换时按日期分页加载；SQLite 为可重建读取索引，原始 JSON 和 Excel 导出保持完整。持仓详情在展开时生成。
 - 累计收益曲线、每日收益柱和缩略图采用保留极值及缺失边界的显示采样，悬停和指标仍使用原数据。任务列表使用进程内元数据索引，重启重建，不删除已有报告。
+
+## 平台名称与兼容性
+
+仓库与项目根目录为 `quantstone-research`。现有回测模块保留 Python 导入名 `quantstone_backtest` 和发行包名 `quantstone-backtest`，新增平台启动命令 `quantstone-research`，原启动命令继续可用。此次只更名平台，不迁移模块内部结构。
+
+已有部署迁移后，旧目录可保留为新目录的符号链接，使历史任务中记录的绝对路径继续有效。用户服务使用 `quantstone-research.service`，部署模板见 `deploy/quantstone-research.service`。
+
+使用默认的 `~/project/quantstone-research` 目录时，可安装用户服务：
+
+```bash
+install -D -m 644 deploy/quantstone-research.service ~/.config/systemd/user/quantstone-research.service
+systemctl --user daemon-reload
+systemctl --user enable --now quantstone-research.service
+```
+
+使用其他目录时先修改模板路径；启动前停止占用8010端口的旧服务。保留旧路径兼容链接期间，不要在旧路径重复启动服务。

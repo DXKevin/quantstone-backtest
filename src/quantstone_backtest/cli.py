@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def main():
-    parser = argparse.ArgumentParser(description="QuantStone 回测工作台")
+    parser = argparse.ArgumentParser(description="QuantStone Research 量化研究平台")
     parser.add_argument(
         "--host",
         default="0.0.0.0",
