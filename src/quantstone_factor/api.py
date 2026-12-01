@@ -200,8 +200,7 @@ def calculate_detection(path, horizon, groups):
     except Exception as exc:
         raise HTTPException(503, f'未来收益数据读取失败：{exc}') from exc
     result.update(generated_at=datetime.now(timezone.utc).isoformat(),
-                  label='复权收盘价未来收益', price_coverage_end=str(last_available),
-                  group_return_horizon=1)
+                  label='复权收盘价未来收益', price_coverage_end=str(last_available))
     return result
 
 

@@ -237,7 +237,7 @@ def test_factor_detection_rank_ic_direction_groups_and_missing_prices():
     factors = []
     prices = {}
     # High factor values have high two-day forward returns. One missing endpoint
-    # is excluded from IC and group returns instead of being filled with zero.
+    # is excluded from IC; held positions retain the last known valuation.
     for day_index, day in enumerate(calendar[:3]):
         for symbol_index, symbol in enumerate(['A','B','C','D']):
             factors.append((day,symbol,float(symbol_index)))
@@ -256,7 +256,7 @@ def test_factor_detection_rank_ic_direction_groups_and_missing_prices():
     assert result['ic'][0]['value'] == pytest.approx(1)
     assert result['ic'][-1]['samples'] == 3
     assert result['excluded_prices'] == 1
-    assert len(result['group_curves']) == 3
+    assert len(result['group_curves']) == 5
     assert len(result['group_annualized']) == 2
     assert result['group_curves'][-1]['values'][1] > result['group_curves'][-1]['values'][0]
 
@@ -318,6 +318,8 @@ def compute(c):
         assert first_record['status']=='completed'
         assert first_record['result']['observations']==2
         assert first_record['result']['groups']==3
+        assert first_record['result']['group_return_horizon']==1
+        assert first_record['result']['methodology_version']==2
         calls=Labels.calls
         second=client.post(url,headers=headers,json={'horizon':1,'groups':3})
         assert second.status_code==201,second.text
@@ -364,3 +366,43 @@ def test_factor_copy_is_independent_and_has_no_history(tmp_path):
         assert client.get(f"/api/factors/{original['id']}").json()['params'] == {'lookback': 20}
         assert client.get(f"/api/factors/{original['id']}").json()['code'] == CODE
         assert client.post(endpoint, headers=headers).json()['name'] == '动量 · 副本 2'
+
+
+def test_detection_holds_shares_and_rebalances_on_market_calendar():
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    days = [date(2026,1,5)+timedelta(days=i) for i in range(5)]
+    factors = [(day,symbol,rank) for day in days[:3] for symbol,rank in
+               [('A',0 if day == days[0] else 3),('B',1),('C',2),('D',3 if day == days[0] else 0)]]
+    paths = {'A':[100,200,100,100,100], 'B':[100,100,200,200,200],
+             'C':[100,100,100,100,100], 'D':[100,100,100,200,300]}
+    prices = {(symbol,day):path[i] for symbol,path in paths.items() for i,day in enumerate(days)}
+    result = calculate(factors,days,prices,horizon=2,groups=2)
+    assert result['rebalance_dates'] == [str(days[0]),str(days[2])]
+    assert result['group_curves'][0]['values'] == [1,1]
+    # Fixed shares: A doubles then halves while B doubles; no daily equal-weight reset.
+    assert result['group_curves'][2]['values'][0] == pytest.approx(1.5)
+    assert result['group_curves'][-1]['values'][0] == pytest.approx(3.0)
+    assert result['group_return_horizon'] == 2
+    assert result['methodology_version'] == 2
+    assert result['group_mean_returns'][0] == pytest.approx((.5+1+1)/3)
+    daily = calculate(factors,days,prices,horizon=1,groups=2)
+    assert daily['rebalance_dates'] == [str(d) for d in days[:3]]
+    assert daily['group_curves'][2]['values'][0] != pytest.approx(1.5)
+
+
+def test_detection_missing_future_price_does_not_change_initial_group():
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    days = [date(2026,1,5)+timedelta(days=i) for i in range(3)]
+    factors = [(days[0],s,i) for i,s in enumerate('ABCD')]
+    prices = {(s,d):100 for s in 'ABCD' for d in days}
+    prices[('A',days[1])] = 200
+    del prices[('A',days[2])]
+    prices[('B',days[2])] = 120
+    prices[('D',days[2])] = 140
+    result = calculate(factors,days,prices,horizon=2,groups=2)
+    assert result['group_curves'][-1]['values'][0] == pytest.approx(1.6)
+    assert result['valuation_missing_samples'] == 1
+    assert result['group_mean_returns'][0] == pytest.approx(.2)
+    assert result['excluded_prices'] == 1

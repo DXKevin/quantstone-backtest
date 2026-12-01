@@ -1,4 +1,4 @@
-"""Factor predictive diagnostics: forward Rank IC and daily quantile portfolios."""
+"""Factor diagnostics: forward Rank IC and periodic buy-and-hold portfolios."""
 from collections import defaultdict
 from datetime import date
 import math
@@ -51,7 +51,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10):
     timestamp per symbol/day. prices: (symbol, day) -> positive adjusted close.
     """
     if horizon < 1:
-        raise ValueError('预测周期必须为正整数')
+        raise ValueError('收益周期必须为正整数')
     if groups < 2 or groups > 20:
         raise ValueError('分组数必须在2到20之间')
     calendar = sorted(set(map(_day, calendar)))
@@ -61,13 +61,12 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10):
         if value is not None and math.isfinite(float(value)):
             sections[_day(day)].append((str(symbol), float(value)))
 
-    ic, group_returns = [], []
+    ic, period_means = [], [[] for _ in range(groups)]
     excluded_horizon = excluded_prices = 0
     for day in sorted(sections):
         position = location.get(day)
         if position is None or position + 1 >= len(calendar):
             continue
-        one_day = calendar[position+1]
         horizon_day = calendar[position+horizon] if position+horizon < len(calendar) else None
         pairs = []
         if horizon_day:
@@ -83,19 +82,18 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10):
         else:
             excluded_horizon += len(sections[day])
 
-        daily = []
-        for symbol, value in sections[day]:
-            future = _return(prices, symbol, day, one_day)
-            if future is not None:
-                daily.append((symbol, value, future))
-        daily.sort(key=lambda row: (row[1], row[0]))
+        # Rank before checking future availability: missing labels must not
+        # change which quantile a security belongs to.
+        ordered = sorted(sections[day], key=lambda row: (row[1], row[0]))
         buckets = [[] for _ in range(groups)]
-        for index, row in enumerate(daily):
-            # Equal-count ranks; each security belongs to exactly one group.
-            buckets[min(groups-1, index*groups//len(daily))].append(row[2])
-        if daily:
-            group_returns.append(dict(date=str(day), samples=len(daily),
-                returns=[statistics.fmean(bucket) if bucket else None for bucket in buckets]))
+        if horizon_day:
+            for index, (symbol, _) in enumerate(ordered):
+                future = _return(prices, symbol, day, horizon_day)
+                if future is not None:
+                    buckets[min(groups-1, index*groups//len(ordered))].append(future)
+            for i, bucket in enumerate(buckets):
+                if bucket:
+                    period_means[i].append(statistics.fmean(bucket))
 
     if not ic:
         raise ValueError(f'没有可计算的未来{horizon}日 Rank IC；请扩大因子区间并确认后续行情已更新')
@@ -108,17 +106,53 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10):
         total += direction*row['value']
         cumulative.append(dict(date=row['date'], value=total))
 
+    # Equal capital at formation, fixed adjusted-share quantities until the
+    # next scheduled rebalance. Daily weights drift with prices.
+    section_positions = sorted(location[d] for d in sections if d in location)
+    first = section_positions[0]
+    last_formation = first + ((section_positions[-1]-first)//horizon)*horizon
+    end = min(last_formation+horizon, len(calendar)-1)
     net_values = [1.0]*groups
-    curves = []
-    for row in group_returns:
-        for i, value in enumerate(row['returns']):
-            if value is not None and value > -1:
-                net_values[i] *= 1+value
-        curves.append(dict(date=row['date'], values=list(net_values)))
+    holdings = [[] for _ in range(groups)]
+    cash = list(net_values)
+    curves = [dict(date=str(calendar[first]), values=list(net_values))]
+    group_returns, rebalances = [], []
+    stale_marks = missing_entries = 0
+    for position in range(first, end+1):
+        day = calendar[position]
+        previous = list(net_values)
+        if position > first:
+            for i, portfolio in enumerate(holdings):
+                for holding in portfolio:
+                    price = prices.get((holding[0], day))
+                    if price is not None and math.isfinite(price) and price > 0:
+                        holding[2] = price
+                    else:
+                        stale_marks += 1
+                net_values[i] = cash[i] + sum(qty*price for _, qty, price in portfolio)
+            curves.append(dict(date=str(day), values=list(net_values)))
+            group_returns.append(dict(date=str(day), returns=[v/p-1 if p else None for v,p in zip(net_values, previous)]))
+        if position < end and (position-first)%horizon == 0 and day in sections:
+            ordered = sorted(sections[day], key=lambda row: (row[1], row[0]))
+            buckets = [[] for _ in range(groups)]
+            for index, (symbol, _) in enumerate(ordered):
+                price = prices.get((symbol, day))
+                if price is not None and math.isfinite(price) and price > 0:
+                    buckets[min(groups-1, index*groups//len(ordered))].append((symbol, price))
+                else:
+                    missing_entries += 1
+            for i, bucket in enumerate(buckets):
+                holdings[i] = [[symbol, net_values[i]/len(bucket)/price, price] for symbol, price in bucket]
+                cash[i] = 0.0 if bucket else net_values[i]
+            rebalances.append(str(day))
     periods = len(group_returns)
     annualized = [value**(252/periods)-1 if periods and value > 0 else None for value in net_values]
     return dict(
         horizon=horizon, groups=groups, direction=direction,
+        methodology_version=2, group_return_horizon=horizon, rebalance_dates=rebalances,
+        valuation_missing_samples=stale_marks, entry_missing_samples=missing_entries,
+        group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
+        group_mean_observations=[len(v) for v in period_means],
         mean_ic=mean, ic_std=std, icir=mean/std if std else None,
         positive_ratio=sum(value > 0 for value in values)/len(values),
         observations=len(ic), excluded_horizon=excluded_horizon,
