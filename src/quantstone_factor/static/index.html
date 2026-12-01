@@ -40,7 +40,7 @@
     <button id="detection-history-toggle" class="secondary" aria-expanded="false" aria-controls="detection-history-panel">检测记录 <span id="detection-history-count">0 次</span></button>
   </div>
   <section id="detection-history-panel" class="detection-history" hidden>
-    <div class="detection-history-table"><table><thead><tr><th>检测时间</th><th>收益周期</th><th>分组数量</th><th>状态</th></tr></thead><tbody id="detection-history"></tbody></table><div id="detection-history-empty" class="empty-state compact">暂无检测记录</div></div>
+    <div class="detection-history-table"><table><thead><tr><th>编号</th><th>检测时间</th><th>收益周期</th><th>分组数量</th><th>平均 Rank IC</th><th>Rank ICIR</th><th>正 IC 占比</th><th>方向</th><th>IC 截面数</th><th>状态</th></tr></thead><tbody id="detection-history"></tbody></table><div id="detection-history-empty" class="empty-state compact">暂无检测记录</div></div>
   </section>
   <div id="detection-state" class="detection-selection" role="status"></div>
   <div id="detection-empty" class="detection-placeholder"><span class="record-spinner" aria-hidden="true"></span><strong id="detection-empty-title">尚未进行因子检测</strong><p id="detection-empty-detail">选择收益周期和分组数量，开始检测。</p></div>
@@ -57,7 +57,7 @@
   </div>
 </section>
 <section id="factor-quality" hidden><div id="factor-metrics"></div><div class="factor-charts"><section><h3>全区间因子值分布</h3><div id="factor-distribution"></div></section><section><h3>每日数据</h3><div class="factor-daily-scroll"><table><thead><tr><th>日期</th><th>记录数</th><th>有效值</th><th>均值</th></tr></thead><tbody id="factor-daily"></tbody></table></div></section></div><div class="factor-toolbar"><strong>因子明细</strong><input type="date" id="factor-value-day" aria-label="按日期筛选"><input id="factor-value-symbol" placeholder="股票代码"><button id="factor-value-search">查询</button></div><div class="factor-table-wrap"><table><thead><tr><th>代码 / 名称</th><th>观测时间（上海）</th><th>可用时间（上海）</th><th>因子值</th></tr></thead><tbody id="factor-values"></tbody></table></div><div class="factor-pager"><button id="factor-prev">上一页</button><span id="factor-page"></span><button id="factor-next">下一页</button></div></section></div></section>
-<section id="factor-history" hidden><div class="factor-table-wrap"><table><thead><tr><th>开始时间</th><th>计算区间</th><th>状态</th><th>记录数</th><th>证券数</th><th>观测日</th><th>有效率</th><th>检测</th><th>完成时间</th></tr></thead><tbody id="factor-runs"></tbody></table></div><p id="factor-history-empty" hidden>暂无计算记录</p></section>
+<section id="factor-history" hidden><div class="factor-table-wrap"><table><thead><tr><th>编号</th><th>开始时间</th><th>计算区间</th><th>状态</th><th>记录数</th><th>证券数</th><th>观测日</th><th>有效率</th><th>检测</th><th>完成时间</th></tr></thead><tbody id="factor-runs"></tbody></table></div><p id="factor-history-empty" hidden>暂无计算记录</p></section>
 </section></main>
 <dialog id="factor-create-dialog" aria-labelledby="factor-create-title"><form id="factor-create-form">
 <div class="dialog-heading"><h2 id="factor-create-title">新建因子</h2><button id="factor-create-close" type="button" class="icon-button" aria-label="关闭">×</button></div>

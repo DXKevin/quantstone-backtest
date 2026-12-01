@@ -316,6 +316,8 @@ def compute(c):
         assert first.status_code==201,first.text
         first_record=first.json()
         assert first_record['status']=='completed'
+        assert first_record['record_number']==1
+        assert first_record['metrics']['mean_ic']==first_record['result']['mean_ic']
         assert first_record['result']['observations']==2
         assert first_record['result']['groups']==3
         assert first_record['result']['group_return_horizon']==1
@@ -325,6 +327,7 @@ def compute(c):
         assert second.status_code==201,second.text
         second_record=second.json()
         assert second_record['id']!=first_record['id']
+        assert second_record['record_number']==2
         assert Labels.calls>calls
         history=client.get(url).json()
         assert [row['id'] for row in history]==[second_record['id'],first_record['id']]
@@ -436,3 +439,26 @@ def test_factor_turnover_complete_replacement():
     prices = {(s,d):100+j*i for j,s in enumerate('ABCD') for i,d in enumerate(days)}
     result = calculate(factors,days,prices,horizon=1,groups=2)
     assert result['group_turnover_mean'] == pytest.approx([1,1])
+
+
+def test_factor_record_numbers_backfill_and_survive_restart(tmp_path):
+    from quantstone_factor.research import Research
+    from quantstone_factor.storage import write, read
+    for identifier,created in [('a'*32,'2026-01-02'),('b'*32,'2026-01-01')]:
+        path=tmp_path/'factor-runs'/identifier
+        path.mkdir(parents=True)
+        write(path/'run.json',dict(id=identifier,status='completed',created_at=created))
+    path=tmp_path/'factor-detections'/('c'*32)
+    path.mkdir(parents=True)
+    write(path/'detection.json',dict(id='c'*32,status='completed',created_at='2026-01-03'))
+    write(path/'result.json',dict(mean_ic=.12,icir=.4,positive_ratio=.6,direction=1,observations=20))
+    manager=Research(tmp_path)
+    assert read(tmp_path/'factor-runs'/('b'*32)/'run.json')['record_number']==1
+    assert read(tmp_path/'factor-runs'/('a'*32)/'run.json')['record_number']==2
+    assert read(path/'detection.json')['metrics']['mean_ic']==.12
+    assert manager.next_record_number('C')==3
+    manager.close()
+    manager=Research(tmp_path)
+    assert manager.next_record_number('C')==4
+    assert read(path/'detection.json')['record_number']==1
+    manager.close()

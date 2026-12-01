@@ -36,6 +36,41 @@ class Research:
                 row.update(status='interrupted', finished_at=now())
                 write(path, row)
         self.migrate_legacy_detections()
+        self.prepare_record_metadata()
+
+    @staticmethod
+    def detection_metrics(result):
+        return {key: result.get(key) for key in
+                ('mean_ic', 'icir', 'positive_ratio', 'direction', 'observations')}
+
+    def prepare_record_metadata(self):
+        # Persist numbers once, independently of table sorting or filtering.
+        with self.lock:
+            path = self.root / '.factor-record-sequences.json'
+            self.record_sequences = read(path) if path.exists() else {}
+            for kind, root, filename in [('C', self.runs, 'run.json'), ('D', self.detections, 'detection.json')]:
+                rows = [(p, read(p)) for p in root.glob('*/'+filename)]
+                self.record_sequences[kind] = max([self.record_sequences.get(kind, 0)] +
+                    [r.get('record_number', 0) for _,r in rows])
+                for item, row in sorted(rows, key=lambda pair: (pair[1]['created_at'], pair[1]['id'])):
+                    changed = False
+                    if not row.get('record_number'):
+                        self.record_sequences[kind] += 1
+                        row['record_number'] = self.record_sequences[kind]
+                        changed = True
+                    result_path = item.parent / 'result.json'
+                    if kind == 'D' and 'metrics' not in row and result_path.exists():
+                        row['metrics'] = self.detection_metrics(read(result_path))
+                        changed = True
+                    if changed:
+                        write(item, row)
+            write(path, self.record_sequences)
+
+    def next_record_number(self, kind):
+        with self.lock:
+            self.record_sequences[kind] = self.record_sequences.get(kind, 0) + 1
+            write(self.root / '.factor-record-sequences.json', self.record_sequences)
+            return self.record_sequences[kind]
 
     def path(self, root, identifier):
         if len(identifier) != 32 or any(c not in '0123456789abcdef' for c in identifier):
@@ -254,7 +289,7 @@ class Research:
                     hashes['program'] = hashlib.file_digest(stream, 'sha256').hexdigest()
             snapshot = dict(factor, **config.model_dump(mode='json'), protocol=1, hashes=hashes)
             write(path / 'config.json', snapshot)
-            row = dict(id=run_id, factor_id=identifier, name=factor['name'], status='running',
+            row = dict(id=run_id, record_number=self.next_record_number('C'), factor_id=identifier, name=factor['name'], status='running',
                        display_format=factor.get('display_format', 'number'),
                        start=snapshot['start'], end=snapshot['end'], created_at=now())
             write(path / 'run.json', row)
@@ -351,7 +386,7 @@ class Research:
             identifier = uuid4().hex
             path = self.detections / identifier
             path.mkdir()
-            row = dict(id=identifier, factor_run_id=run_identifier, factor_id=run['factor_id'],
+            row = dict(id=identifier, record_number=self.next_record_number('D'), factor_run_id=run_identifier, factor_id=run['factor_id'],
                        factor_name=run.get('name', ''), horizon=config.horizon, groups=config.groups,
                        status='running', created_at=now())
             write(path / 'detection.json', row)
@@ -364,7 +399,7 @@ class Research:
             if row['status'] != 'running':
                 raise ValueError('检测任务已经结束')
             write(path / 'result.json', result)
-            row.update(status='completed', finished_at=now())
+            row.update(status='completed', finished_at=now(), metrics=self.detection_metrics(result))
             write(path / 'detection.json', row)
             return self.detection_detail(identifier)
 
