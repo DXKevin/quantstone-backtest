@@ -39,6 +39,10 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         factor = client.post('/api/factors', headers=headers,
                              json={'name':'fixture', 'code':CODE,
                                    'tags':[' 动量 ', '日频', '动量']}).json()
+        compiled = client.post(f"/api/factors/{factor['id']}/compile", headers=headers)
+        assert compiled.status_code == 200
+        assert compiled.json()['ok'] is True
+        assert client.get(f"/api/factors/{factor['id']}/runs").json() == []
         assert factor['tags'] == ['动量', '日频']
         assert client.get('/factors/'+factor['id']).status_code == 200
         response = client.post(f"/api/factors/{factor['id']}/runs", headers=headers,
@@ -58,6 +62,9 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         assert rows['items'][0]['value'] is None
         assert client.get(f"/api/factor-runs/{run['id']}/download").content[:4] == b'PAR1'
         assert len(client.get(f"/api/factors/{factor['id']}/runs").json()) == 1
+        history = client.get(f"/api/factors/{factor['id']}/runs").json()[0]
+        assert history['summary']['rows'] == 3
+        assert history['detection_count'] == 0
         write(tmp_path / 'factor-runs' / run['id'] / 'detection-20-10.json', {'fixture': True})
         client.app.state.factors.migrate_legacy_detections()
         listed = client.get('/api/factors').json()
@@ -75,6 +82,17 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         assert section['items'][0]['rank'] == 1
         assert section['items'][1]['rank'] is None
         assert client.get(f"/api/factor-runs/{run['id']}/cross-section?day=2026-01-04").status_code == 422
+
+
+def test_factor_compile_reports_invalid_code_without_creating_run(tmp_path):
+    headers = {'X-Quantstone-Client': 'workbench'}
+    with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
+        factor = client.post('/api/factors', headers=headers,
+                             json={'name': 'broken', 'code': 'def compute('}).json()
+        response = client.post(f"/api/factors/{factor['id']}/compile", headers=headers)
+        assert response.status_code == 422
+        assert 'SyntaxError' in response.text
+        assert client.get(f"/api/factors/{factor['id']}/runs").json() == []
 
 
 def test_factor_folders_and_domain_pages(tmp_path):

@@ -113,7 +113,51 @@ class Research:
         self.path(self.projects, identifier)
         with self.lock:
             rows = [read(p) for p in self.runs.glob('*/run.json')]
-        return sorted((r for r in rows if r['factor_id'] == identifier), key=lambda r: r['created_at'], reverse=True)
+            detection_counts = {}
+            for path in self.detections.glob('*/detection.json'):
+                detection = read(path)
+                run_id = detection.get('factor_run_id')
+                if run_id:
+                    detection_counts[run_id] = detection_counts.get(run_id, 0) + 1
+            history = []
+            for row in rows:
+                if row['factor_id'] != identifier:
+                    continue
+                row = dict(row)
+                path = self.runs / row['id']
+                if (path / 'summary.json').exists():
+                    row['summary'] = read(path / 'summary.json')
+                row['detection_count'] = detection_counts.get(row['id'], 0)
+                history.append(row)
+        return sorted(history, key=lambda r: r['created_at'], reverse=True)
+
+    def compile(self, identifier):
+        """Validate a factor project without producing values or a run record."""
+        factor = self.get(identifier)
+        if factor['runtime'] == 'native':
+            executable = Path(factor['executable']).expanduser()
+            if not executable.is_absolute() or not executable.is_file() or not os.access(executable, os.X_OK):
+                raise ValueError('请选择存在且可执行的本地程序绝对路径')
+            return {'ok': True, 'message': '本地程序路径与执行权限检查通过'}
+        project = self.path(self.projects, identifier)
+        validator = (
+            "import runpy,sys\n"
+            "namespace=runpy.run_path(sys.argv[1])\n"
+            "entry=namespace.get('compute')\n"
+            "if not callable(entry): raise RuntimeError('缺少可调用的 compute(context) 入口')\n"
+            "print('Python 语法、依赖导入和 compute(context) 入口检查通过')\n"
+        )
+        try:
+            result = subprocess.run(
+                [sys.executable, '-c', validator, str(project / 'factor.py')],
+                cwd=project, capture_output=True, text=True, timeout=15,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError('编译检查超过 15 秒，请检查模块顶层是否执行了耗时任务') from exc
+        if result.returncode:
+            message = (result.stderr or result.stdout or '代码加载失败').strip()
+            raise ValueError(message[-8000:])
+        return {'ok': True, 'message': (result.stdout.strip() or '编译检查通过')[-2000:]}
 
     def run(self, identifier, config):
         with self.lock:

@@ -96,11 +96,14 @@
 #factor-workspace>.factor-tabs button{padding:8px 0 10px}
 .factor-workspace-tabs{gap:30px!important}
 .factor-development{grid-template-columns:minmax(0,1.7fr) minmax(360px,1fr);gap:12px;height:calc(100dvh - 140px);min-height:520px}
-.factor-source{height:100%;min-height:0;border:1px solid var(--line)}
-#factor-code{height:100%}
+.factor-source{display:flex;flex-direction:column;height:100%;min-height:0;border:1px solid var(--line)}
+.factor-code-toolbar{display:flex;align-items:center;gap:12px;min-height:42px;padding:0 10px;border-bottom:1px solid #3a414d;background:#20252e;color:#aeb9c9;font-size:12px}
+.factor-code-toolbar button{padding:5px 14px;border:1px solid #596579;background:#2d3542;color:#f1f4f8}
+#factor-compile-state{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#factor-compile-state.running{color:#8fb0ef}#factor-compile-state.success{color:#76d0ac}#factor-compile-state.failed{color:#ff9790}
+#factor-code{flex:1;min-height:0}
 .factor-source .cm-editor{height:100%;font-size:14px}
 .factor-run-sidebar{display:flex;flex-direction:column;gap:12px;min-height:0}
-.factor-run-config{background:#fff;border:1px solid var(--line);border-radius:5px;padding:14px;max-height:60%;overflow:auto;flex-shrink:0}
+.factor-run-config{background:#fff;border:1px solid var(--line);border-radius:5px;padding:14px;max-height:100%;overflow:auto;flex-shrink:0}
 .factor-panel-heading{display:flex;align-items:center;gap:8px;margin-bottom:14px}
 .factor-panel-heading strong{font-size:14px;margin-right:auto}
 .factor-panel-heading button{padding:6px 12px}
@@ -118,6 +121,14 @@
 .factor-log-panel #factor-progress{margin:0;padding:10px 14px;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .factor-log-panel .factor-log-tabs{gap:22px;padding:0 14px;margin:0}
 .factor-log-panel #factor-log{flex:1;min-height:0;height:auto;border-radius:0;padding:12px 14px;font:14px/1.8 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+.record-waiting{display:grid;grid-template-columns:minmax(360px,.75fr) minmax(520px,1.25fr);gap:14px;align-items:start}
+.record-waiting .record-state{grid-column:1/-1;min-height:116px;padding:28px}
+.record-live-grid{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:5px;background:#fff;overflow:hidden}
+.record-live-grid>div{min-height:84px;padding:16px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);box-sizing:border-box}.record-live-grid>div:nth-child(2n){border-right:0}.record-live-grid>div:nth-last-child(-n+2){border-bottom:0}
+.record-live-grid span{display:block;color:var(--muted);font-size:12px}.record-live-grid strong{display:block;margin-top:9px;font-size:16px;font-variant-numeric:tabular-nums}
+.record-live-log{min-height:250px;border:1px solid var(--line);border-radius:5px;background:#fff;overflow:hidden}.record-live-heading{display:flex;align-items:center;gap:20px;min-height:44px;padding:0 14px;border-bottom:1px solid var(--line)}.record-live-heading>strong{margin-right:auto;font-size:14px}.record-live-heading .factor-log-tabs{margin:0;border:0;gap:18px}.record-live-heading .factor-log-tabs button{padding:12px 0 10px}
+.record-live-log #factor-log{height:255px;margin:0;padding:14px;box-sizing:border-box;border-radius:0;background:#20252e;color:#e4e9f1;font:13px/1.75 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow:auto}
+#factor-history .factor-table-wrap{overflow-x:auto}#factor-history table{min-width:1180px}#factor-history td,#factor-history th{white-space:nowrap}
 #factor-create-dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:24px;border:1px solid var(--line);border-radius:8px;color:var(--ink);box-sizing:border-box}
 #factor-create-dialog::backdrop{background:#18233366}
 #factor-create-dialog .dialog-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
@@ -128,4 +139,4 @@
 #factor-create-form textarea{height:88px;resize:vertical;font:14px/1.5 system-ui,sans-serif;margin:0}
 #factor-create-error{color:#bd4545;font-size:13px}
 #factor-create-form .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
-@media(max-width:900px){.factor-page:has(#factor-workspace:not([hidden])) main{padding:10px 12px}.factor-development{grid-template-columns:1fr;height:auto;min-height:0}.factor-source{height:58dvh;min-height:360px}.factor-run-config{max-height:none}.factor-log-panel{height:300px;flex:auto}.factor-workspace-heading{gap:8px}.factor-workspace-heading #factor-name{flex:1;width:0;font-size:16px}.factor-workspace-heading #factor-save-state{font-size:12px}}
+@media(max-width:900px){.factor-page:has(#factor-workspace:not([hidden])) main{padding:10px 12px}.factor-development{grid-template-columns:1fr;height:auto;min-height:0}.factor-source{height:58dvh;min-height:360px}.factor-run-config{max-height:none}.factor-log-panel{height:300px;flex:auto}.record-waiting{grid-template-columns:1fr}.record-waiting .record-state{grid-column:1}.factor-workspace-heading{gap:8px}.factor-workspace-heading #factor-name{flex:1;width:0;font-size:16px}.factor-workspace-heading #factor-save-state{font-size:12px}}

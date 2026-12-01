@@ -53,6 +53,11 @@ def save(identifier: str, data: FactorInput, request: Request):
     return invoke(request.app.state.factors.save, data, identifier)
 
 
+@router.post('/api/factors/{identifier}/compile')
+def compile_factor(identifier: str, request: Request):
+    return invoke(request.app.state.factors.compile, identifier)
+
+
 @router.post('/api/factor-folders/rename')
 def rename_folder(data: FolderRename, request: Request):
     return invoke(request.app.state.factors.rename_folder, data.current, data.replacement)
