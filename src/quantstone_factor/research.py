@@ -51,8 +51,19 @@ class Research:
 
     def list(self):
         with self.lock:
-            return sorted([read(p) for p in self.projects.glob('*/factor.json')],
-                          key=lambda x: x['updated_at'], reverse=True)
+            factors = [read(p) for p in self.projects.glob('*/factor.json')]
+            runs = [read(p) for p in self.runs.glob('*/run.json')]
+            by_factor = {}
+            for run in runs:
+                by_factor.setdefault(run['factor_id'], []).append(run)
+            for factor in factors:
+                history = sorted(by_factor.get(factor['id'], []),
+                                 key=lambda x: x['created_at'], reverse=True)
+                factor['run_count'] = len(history)
+                factor['latest_run'] = ({key: history[0].get(key) for key in
+                                         ('id', 'status', 'created_at', 'start', 'end')}
+                                        if history else None)
+            return sorted(factors, key=lambda x: x['updated_at'], reverse=True)
 
     def save(self, data, identifier=None):
         with self.lock:

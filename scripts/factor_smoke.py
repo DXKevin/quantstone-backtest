@@ -27,6 +27,9 @@ def main():
                     errors=[]
                     page.on('pageerror', lambda e: errors.append(str(e)))
                     page.goto(base+'/factors')
+                    expect(page.locator('#factor-list-view .page-heading')).to_contain_text('因子研究')
+                    expect(page.locator('[data-factor-scope="all"]')).to_be_visible()
+                    expect(page.locator('#factor-status-filter')).to_be_visible()
                     expect(page.locator('#factor-empty')).to_be_visible()
                     page.once('dialog',lambda dialog:dialog.accept('测试因子'))
                     page.locator('#factor-new').click()
@@ -60,8 +63,13 @@ def main():
                     page.locator('#factor-runs tr').click()
                     expect(page.locator('#factor-result-content')).to_be_visible()
                     page.screenshot(path='/tmp/quantstone-factor-result.png',full_page=True)
+                    page.goto(base+'/factors')
+                    expect(page.locator('#factor-list tr')).to_have_count(1)
+                    expect(page.locator('#factor-list tr')).to_contain_text('已完成')
+                    expect(page.locator('#factor-list tr td').nth(3)).to_have_text('1')
+                    page.screenshot(path='/tmp/quantstone-factor-list.png',full_page=True)
                     page.set_viewport_size({'width':390,'height':844})
-                    expect(page.locator('#factor-metrics')).to_be_visible()
+                    expect(page.locator('#factor-list-view .page-heading')).to_be_visible()
                     assert not errors, errors
                     browser.close()
             finally:

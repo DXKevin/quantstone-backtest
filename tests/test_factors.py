@@ -55,6 +55,10 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         assert rows['items'][0]['value'] is None
         assert client.get(f"/api/factor-runs/{run['id']}/download").content[:4] == b'PAR1'
         assert len(client.get(f"/api/factors/{factor['id']}/runs").json()) == 1
+        listed = client.get('/api/factors').json()
+        assert listed[0]['run_count'] == 1
+        assert listed[0]['latest_run']['id'] == run['id']
+        assert listed[0]['latest_run']['status'] == 'completed'
         assert client.get('/api/runs').json() == []
         snapshot = read(tmp_path / 'factor-runs' / run['id'] / 'config.json')
         assert snapshot['code'] == CODE
