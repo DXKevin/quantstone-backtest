@@ -22,8 +22,10 @@ class Research:
         self.root = Path(root).resolve()
         self.projects = self.root / 'factors'
         self.runs = self.root / 'factor-runs'
+        self.detections = self.root / 'factor-detections'
         self.projects.mkdir(parents=True, exist_ok=True)
         self.runs.mkdir(parents=True, exist_ok=True)
+        self.detections.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.active = {}
         self.closed = False
@@ -32,6 +34,7 @@ class Research:
             if row['status'] == 'running':
                 row.update(status='interrupted', finished_at=now())
                 write(path, row)
+        self.migrate_legacy_detections()
 
     def path(self, root, identifier):
         if len(identifier) != 32 or any(c not in '0123456789abcdef' for c in identifier):
@@ -56,9 +59,12 @@ class Research:
             factors = [read(p) for p in self.projects.glob('*/factor.json')]
             runs = [read(p) for p in self.runs.glob('*/run.json')]
             by_factor = {}
-            detections_by_run = {}
-            for path in self.runs.glob('*/detection-*-*.json'):
-                detections_by_run[path.parent.name] = detections_by_run.get(path.parent.name, 0) + 1
+            detections_by_factor = {}
+            for path in self.detections.glob('*/detection.json'):
+                detection = read(path)
+                factor_id = detection.get('factor_id')
+                if factor_id:
+                    detections_by_factor[factor_id] = detections_by_factor.get(factor_id, 0) + 1
             for run in runs:
                 by_factor.setdefault(run['factor_id'], []).append(run)
             for factor in factors:
@@ -67,7 +73,7 @@ class Research:
                 history = sorted(by_factor.get(factor['id'], []),
                                  key=lambda x: x['created_at'], reverse=True)
                 factor['run_count'] = len(history)
-                factor['detection_count'] = sum(detections_by_run.get(run['id'], 0) for run in history)
+                factor['detection_count'] = detections_by_factor.get(factor['id'], 0)
                 factor['latest_run'] = ({key: history[0].get(key) for key in
                                          ('id', 'status', 'created_at', 'start', 'end')}
                                         if history else None)
@@ -199,6 +205,84 @@ class Research:
                 row[name] = read(path / f'{name}.json')
         row['logs'] = {level: tail(path / f'{level}.log') for level in ['normal', 'warning', 'error']}
         return row
+
+    def migrate_legacy_detections(self):
+        """Import old per-run cache files once, without changing or deleting them."""
+        with self.lock:
+            for legacy in self.runs.glob('*/detection-*-*.json'):
+                run_path = legacy.parent / 'run.json'
+                if not run_path.exists():
+                    continue
+                try:
+                    _, horizon, groups = legacy.stem.split('-')
+                    run = read(run_path)
+                    result = read(legacy)
+                except (ValueError, KeyError):
+                    continue
+                identifier = hashlib.sha256(f'{run["id"]}:{legacy.name}'.encode()).hexdigest()[:32]
+                path = self.detections / identifier
+                if (path / 'detection.json').exists():
+                    continue
+                path.mkdir(exist_ok=True)
+                created_at = datetime.fromtimestamp(legacy.stat().st_mtime, timezone.utc).isoformat()
+                row = dict(id=identifier, factor_run_id=run['id'], factor_id=run['factor_id'],
+                           factor_name=run.get('name', ''), horizon=int(horizon), groups=int(groups),
+                           status='completed', created_at=created_at, finished_at=created_at,
+                           migrated=True)
+                write(path / 'result.json', result)
+                write(path / 'detection.json', row)
+
+    def detection_history(self, run_identifier):
+        self.path(self.runs, run_identifier)
+        with self.lock:
+            rows = [read(path) for path in self.detections.glob('*/detection.json')]
+        return sorted((row for row in rows if row['factor_run_id'] == run_identifier),
+                      key=lambda row: row['created_at'], reverse=True)
+
+    def begin_detection(self, run_identifier, config):
+        with self.lock:
+            run_path = self.path(self.runs, run_identifier)
+            run = read(run_path / 'run.json')
+            if run['status'] != 'completed':
+                raise ValueError('计算与校验完成后可开始检测')
+            identifier = uuid4().hex
+            path = self.detections / identifier
+            path.mkdir()
+            row = dict(id=identifier, factor_run_id=run_identifier, factor_id=run['factor_id'],
+                       factor_name=run.get('name', ''), horizon=config.horizon, groups=config.groups,
+                       status='running', created_at=now())
+            write(path / 'detection.json', row)
+            return row
+
+    def finish_detection(self, identifier, result):
+        with self.lock:
+            path = self.path(self.detections, identifier)
+            row = read(path / 'detection.json')
+            if row['status'] != 'running':
+                raise ValueError('检测任务已经结束')
+            write(path / 'result.json', result)
+            row.update(status='completed', finished_at=now())
+            write(path / 'detection.json', row)
+            return self.detection_detail(identifier)
+
+    def fail_detection(self, identifier, message):
+        with self.lock:
+            path = self.path(self.detections, identifier)
+            row = read(path / 'detection.json')
+            row.update(status='failed', error=str(message), finished_at=now())
+            (path / 'error.log').write_text(str(message) + '\n', encoding='utf-8')
+            write(path / 'detection.json', row)
+            return row
+
+    def detection_detail(self, identifier):
+        with self.lock:
+            path = self.path(self.detections, identifier)
+            row = read(path / 'detection.json')
+            if (path / 'result.json').exists():
+                row['result'] = read(path / 'result.json')
+            row['logs'] = {level: tail(path / f'{level}.log')
+                           for level in ['normal', 'warning', 'error']}
+            return row
 
     def close(self):
         with self.lock:

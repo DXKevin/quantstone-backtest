@@ -7,11 +7,10 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
-from .models import FactorInput, FolderRename, RunInput
+from .models import DetectionInput, FactorInput, FolderRename, RunInput
 from .storage import read
 from .analysis import describe
 from .detection import calculate
-from .storage import write
 
 
 router = APIRouter()
@@ -135,15 +134,8 @@ def cross_section(identifier: str, request: Request, day: str = '', as_of: str =
                 total=len(rows), items=rows[(page-1)*page_size:page*page_size])
 
 
-@router.get('/api/factor-runs/{identifier}/detection')
-def detection(identifier: str, request: Request,
-              horizon: int = Query(20, ge=1, le=252),
-              groups: int = Query(10, ge=2, le=20), refresh: bool = False):
+def calculate_detection(path, horizon, groups):
     """Evaluate one immutable factor run against later adjusted-close returns."""
-    path = completed(request, identifier)
-    target = path / f'detection-{horizon}-{groups}.json'
-    if target.exists() and not refresh:
-        return read(target)
     try:
         from quantstone_sdk import QuantStoneClient
     except ImportError as exc:
@@ -185,5 +177,47 @@ def detection(identifier: str, request: Request,
     result.update(generated_at=datetime.now(timezone.utc).isoformat(),
                   label='复权收盘价未来收益', price_coverage_end=str(last_available),
                   group_return_horizon=1)
-    write(target, result)
+    return result
+
+
+@router.get('/api/factor-runs/{identifier}/detections')
+def detection_history(identifier: str, request: Request):
+    return invoke(request.app.state.factors.detection_history, identifier)
+
+
+@router.get('/api/factor-detections/{identifier}')
+def detection_detail(identifier: str, request: Request):
+    return invoke(request.app.state.factors.detection_detail, identifier)
+
+
+@router.post('/api/factor-runs/{identifier}/detections', status_code=201)
+def create_detection(identifier: str, data: DetectionInput, request: Request):
+    manager = request.app.state.factors
+    path = completed(request, identifier)
+    record = invoke(manager.begin_detection, identifier, data)
+    try:
+        result = calculate_detection(path, data.horizon, data.groups)
+    except HTTPException as exc:
+        manager.fail_detection(record['id'], exc.detail)
+        raise
+    except Exception as exc:
+        manager.fail_detection(record['id'], str(exc))
+        raise
+    return manager.finish_detection(record['id'], result)
+
+
+@router.get('/api/factor-runs/{identifier}/detection')
+def detection(identifier: str, request: Request,
+              horizon: int = Query(20, ge=1, le=252),
+              groups: int = Query(10, ge=2, le=20), refresh: bool = False):
+    """Compatibility endpoint: return the latest matching record or create one."""
+    manager = request.app.state.factors
+    completed(request, identifier)
+    if not refresh:
+        for record in manager.detection_history(identifier):
+            if (record['horizon'], record['groups'], record['status']) == (horizon, groups, 'completed'):
+                return manager.detection_detail(record['id'])['result']
+    detail = create_detection(identifier, DetectionInput(horizon=horizon, groups=groups), request)
+    result = detail['result']
+    result['detection_id'] = detail['id']
     return result

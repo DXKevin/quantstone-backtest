@@ -104,3 +104,8 @@ class RunInput(BaseModel):
         if self.end < self.start:
             raise ValueError('结束日期不能早于开始日期')
         return self
+
+
+class DetectionInput(BaseModel):
+    horizon: int = Field(default=20, ge=1, le=252)
+    groups: int = Field(default=10, ge=2, le=20)

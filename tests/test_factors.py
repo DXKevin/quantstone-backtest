@@ -59,6 +59,7 @@ def test_factor_end_to_end_and_immutable_snapshot(tmp_path):
         assert client.get(f"/api/factor-runs/{run['id']}/download").content[:4] == b'PAR1'
         assert len(client.get(f"/api/factors/{factor['id']}/runs").json()) == 1
         write(tmp_path / 'factor-runs' / run['id'] / 'detection-20-10.json', {'fixture': True})
+        client.app.state.factors.migrate_legacy_detections()
         listed = client.get('/api/factors').json()
         assert listed[0]['run_count'] == 1
         assert listed[0]['detection_count'] == 1
@@ -248,7 +249,7 @@ def test_factor_detection_reverses_negative_ic_and_rejects_short_labels():
         calculate(factors,days[:2],prices,horizon=2,groups=3)
 
 
-def test_factor_detection_api_reads_labels_and_reuses_cache(tmp_path, monkeypatch):
+def test_factor_detection_api_keeps_immutable_history(tmp_path, monkeypatch):
     import pyarrow as pa
     import quantstone_sdk
     code = '''
@@ -277,12 +278,26 @@ def compute(c):
         factor=manager.save(FactorInput(name='detect',code=code))
         run=manager.run(factor['id'],RunInput(start='2026-01-05',end='2026-01-06'))
         assert wait(manager,run['id'])['status']=='completed'
-        url=f"/api/factor-runs/{run['id']}/detection?horizon=1&groups=3"
-        response=client.get(url)
-        assert response.status_code==200,response.text
-        result=response.json()
-        assert result['observations']==2
-        assert result['groups']==3
+        url=f"/api/factor-runs/{run['id']}/detections"
+        first=client.post(url,json={'horizon':1,'groups':3})
+        assert first.status_code==201,first.text
+        first_record=first.json()
+        assert first_record['status']=='completed'
+        assert first_record['result']['observations']==2
+        assert first_record['result']['groups']==3
         calls=Labels.calls
-        assert client.get(url).json()==result
+        second=client.post(url,json={'horizon':1,'groups':3})
+        assert second.status_code==201,second.text
+        second_record=second.json()
+        assert second_record['id']!=first_record['id']
+        assert Labels.calls>calls
+        history=client.get(url).json()
+        assert [row['id'] for row in history]==[second_record['id'],first_record['id']]
+        detail=client.get('/api/factor-detections/'+first_record['id']).json()
+        assert detail['result']==first_record['result']
+        calls=Labels.calls
+        legacy=client.get(f"/api/factor-runs/{run['id']}/detection?horizon=1&groups=3")
+        assert legacy.status_code==200
+        assert legacy.json()==second_record['result']
         assert Labels.calls==calls
+        assert client.get('/api/factors').json()[0]['detection_count']==2

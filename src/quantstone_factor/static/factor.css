@@ -58,6 +58,16 @@
 .result-tabs{margin-bottom:16px!important}
 .detection-controls{padding:12px 14px;margin-bottom:14px!important;background:#fff;border:1px solid var(--line);border-radius:5px}
 .detection-controls label{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--muted);font-size:13px}
+.detection-history{margin-bottom:14px;background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.detection-history-heading{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line)}
+.detection-history-heading span{color:var(--muted);font-size:12px}
+.detection-history-table{max-height:190px;overflow:auto}
+.detection-history table{width:100%;border-collapse:collapse;font-size:13px}
+.detection-history th,.detection-history td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--line)}
+.detection-history th{position:sticky;top:0;background:#f6f8fb;color:var(--muted);font-weight:500}
+.detection-history tbody tr{cursor:pointer}
+.detection-history tbody tr:hover,.detection-history tbody tr.selected{background:#eef4ff}
+.detection-record-state.completed{color:#07875f}.detection-record-state.failed{color:#c83b32}.detection-record-state.running{color:#2e66d5}
 #detection-state{color:var(--muted);font-size:12px}
 .empty-state.compact{padding:70px 24px;background:#fff;border:1px solid var(--line);border-radius:5px;text-align:center;color:var(--muted)}
 .detection-card{margin-bottom:14px;padding:14px 16px;background:#fff;border:1px solid var(--line)}
