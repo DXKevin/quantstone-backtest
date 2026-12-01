@@ -304,3 +304,8 @@
 .detection-progress{position:relative;overflow:hidden;width:min(480px,80%);height:6px;border-radius:3px;background:#e6edf8;margin:20px auto 0}
 .detection-progress span{position:absolute;top:0;bottom:0;width:35%;border-radius:3px;background:#4c78df;animation:record-progress 1.6s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.detection-progress span{animation:none;left:0;width:100%;opacity:.55}}
+
+/* Log filters use the same filled selection as the strategy workbench. */
+.factor-page .factor-log-tabs{border-bottom:0;gap:4px}
+.factor-page .factor-log-tabs button{padding:5px 10px;border:0;border-radius:3px;background:transparent;color:#718096;font-size:12px;box-shadow:none}
+.factor-page .factor-log-tabs button[aria-pressed=true]{border:0;background:#edf3ff;color:#285bd5}
