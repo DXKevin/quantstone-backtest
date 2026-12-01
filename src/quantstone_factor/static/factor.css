@@ -228,3 +228,18 @@
 .detection-group-layout .chart-legend{min-height:18px;margin-bottom:2px}
 #factor-detection .detection-chart{overflow:visible}
 .factor-chart-tooltip{max-height:70vh;overflow:hidden}
+
+/* 紧凑检测报告，指标融入IC图，日IC保持上下时间轴。 */
+.factor-page:has(#factor-detection:not([hidden])) .result-titlebar{margin:0;min-height:32px;gap:8px}
+.factor-page:has(#factor-detection:not([hidden])) .result-titlebar a{padding:5px 10px}
+.factor-page:has(#factor-detection:not([hidden])) .result-tabs{margin:0 0 6px}
+.factor-page:has(#factor-detection:not([hidden])) .result-tabs button{padding-top:7px;padding-bottom:7px}
+#factor-detection .detection-controls{padding:6px 10px;margin-bottom:4px;gap:12px}
+#factor-detection .detection-controls select,#factor-detection .detection-controls button{padding-top:5px;padding-bottom:5px;min-height:30px}
+#factor-detection .detection-selection{margin-bottom:4px;font-size:12px}
+#factor-detection .detection-ic-card{display:block}
+#factor-detection #detection-metrics{display:flex;flex-wrap:wrap;gap:6px 22px;border:0;border-radius:0;background:transparent;margin:0 0 5px;padding:0}
+#factor-detection #detection-metrics>div{display:flex;align-items:baseline;gap:7px;padding:0;border:0;font-size:12px}
+#factor-detection #detection-metrics strong{display:inline;margin:0;font-size:15px}
+#factor-detection .detection-subheading{padding:2px 0;margin:0;font-size:12px;line-height:18px}
+.detection-group-layout .chart-legend{font-weight:600;font-size:13px}
