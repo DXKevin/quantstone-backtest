@@ -257,12 +257,30 @@
 #detection-group-legend button:hover{background:#edf1f7}
 #detection-group-legend button:focus-visible{outline:2px solid #547cb8;outline-offset:1px}
 
-/* Shared data analysis: whole-period coverage and one scoped detail view. */
-#factor-section #factor-metrics{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(210px,1.5fr)}
-#factor-section #factor-metrics>div{padding:10px 12px}
-#factor-section #factor-metrics strong{font-size:16px;margin-top:4px}
-#factor-section #factor-metrics>div:last-child strong{font-size:14px}
-#factor-section .section-metrics{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
-#factor-section .factor-charts h3{font-size:14px;line-height:22px;margin-bottom:8px}
+/* Compact analysis workbench: distribution on the left, observations on the right. */
+#factor-section #factor-metrics,#factor-section .section-metrics{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0;padding:8px 0;margin-bottom:8px;background:#fff;border:1px solid #dce1e8}
+#factor-section #factor-metrics>div,#factor-section .section-metrics>div{display:flex;align-items:baseline;gap:8px;padding:0 14px;border:0;border-right:1px solid #e2e6ed;font-size:13px;line-height:20px;color:#647184}
+#factor-section #factor-metrics strong,#factor-section .section-metrics strong{display:inline;margin:0;font-size:14px;font-weight:600;color:#263346;white-space:nowrap}
+#factor-section #factor-metrics>div:last-child,#factor-section .section-metrics>div:last-child{border-right:0}
+#factor-section>.factor-toolbar{margin:0 0 8px;gap:8px}
+#factor-section button,#factor-section input,#factor-section select{padding:5px 9px;min-height:30px;font-size:13px;line-height:18px}
+#factor-section .data-analysis-layout{display:grid;grid-template-columns:minmax(320px,0.8fr) minmax(0,1.6fr);gap:10px;align-items:start}
+#factor-section .factor-charts{display:flex;flex-direction:column;gap:10px;margin:0;min-width:0}
+#factor-section .factor-charts>section{padding:10px 12px;border-radius:3px}
+#factor-section .factor-charts h3{font-size:14px;line-height:20px;margin:0 0 6px}
+#section-distribution svg{display:block;height:180px;width:100%}
+#factor-section table{font-size:13px}
+#factor-section th,#factor-section td{height:auto;padding:6px 10px;line-height:20px;white-space:nowrap}
+#factor-section .data-analysis-details{min-width:0;background:#fff;border:1px solid #dce1e8;border-radius:3px;overflow:hidden}
+#factor-section .data-analysis-details .factor-toolbar{padding:8px 10px;margin:0;gap:8px;border-bottom:1px solid #dce1e8}
+#factor-section .data-analysis-details .factor-toolbar strong{font-size:14px;margin-right:auto}
+#factor-section .data-analysis-details input{width:150px;min-width:0}
+#factor-section .data-analysis-details .factor-table-wrap{border:0;max-height:calc(100vh - 340px);overflow:auto}
+#factor-section .data-analysis-details th{position:sticky;top:0;z-index:1}
+#factor-section .factor-pager{margin:0;padding:7px 10px;gap:10px;font-size:12px;border-top:1px solid #dce1e8}
+#factor-section .factor-daily-scroll{max-height:210px}
 #factor-daily tr{cursor:pointer}#factor-daily tr:hover{background:#edf3fc}
-@media(max-width:900px){#factor-section #factor-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){#factor-section .data-analysis-layout{grid-template-columns:1fr}#factor-section .factor-charts{display:grid;grid-template-columns:1fr 1fr}#factor-section .data-analysis-details .factor-table-wrap{max-height:420px}}
+@media(max-width:600px){#factor-section .factor-charts{grid-template-columns:1fr}#factor-section .data-analysis-details .factor-toolbar{flex-wrap:wrap}}
+
+#section-distribution svg text{font-size:16px}
