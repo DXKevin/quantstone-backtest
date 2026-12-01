@@ -7,7 +7,7 @@ from pathlib import Path
 import socket
 
 from fastapi import FastAPI, HTTPException, Request, Query
-from fastapi.responses import JSONResponse, FileResponse, Response, HTMLResponse
+from fastapi.responses import JSONResponse, FileResponse, Response, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -103,7 +103,7 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
         response.headers["X-Content-Type-Options"] = "nosniff"
         # This is a local research workbench: stale JS/CSS can leave new HTML unusable.
         # Always revalidate pages and static assets after a deployment or service restart.
-        if request.url.path.endswith((".html", ".css", ".js")) or request.url.path == "/" or request.url.path.startswith("/strategies/"):
+        if request.url.path.endswith((".html", ".css", ".js")) or request.url.path in {"/", "/strategies"} or request.url.path.startswith("/strategies/"):
             response.headers["Cache-Control"] = "no-cache"
         # CodeMirror uses style-mod to inject its bundled theme and layout rules.
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
@@ -120,6 +120,14 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
     @app.get("/api/environment")
     def environment():
         return {"data_source": data_source}
+
+    @app.get("/")
+    def home():
+        return RedirectResponse("/strategies", status_code=307)
+
+    @app.get("/strategies")
+    def strategy_list_page():
+        return FileResponse(Path(__file__).parent / "static" / "index.html")
 
     @app.get("/strategies/{identifier}")
     def strategy_page(identifier: str, request: Request):

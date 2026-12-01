@@ -482,3 +482,17 @@ def test_worker_loads_helpers_from_strategy_directory(tmp_path, endpoint):
         assert result['status'] == 'completed', result
         if endpoint == 'previews':
             assert c.get('/api/runs').json() == []
+
+
+def test_strategy_list_route_and_home_redirect(tmp_path):
+    with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
+        home = client.get('/', follow_redirects=False)
+        assert home.status_code == 307
+        assert home.headers['location'] == '/strategies'
+        listing = client.get('/strategies')
+        assert listing.status_code == 200
+        assert 'id="strategy-list"' in listing.text
+        assert listing.headers['cache-control'] == 'no-cache'
+        assert client.get('/').url.path == '/strategies'
+        for path in ['/factors', '/simulations']:
+            assert 'href="/strategies"' in client.get(path).text

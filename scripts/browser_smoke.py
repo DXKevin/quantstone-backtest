@@ -49,6 +49,7 @@ def run_browser(base_url: str) -> None:
         page.on("pageerror", lambda error: failures.append(str(error)))
 
         page.goto(base_url, wait_until="networkidle")
+        expect(page).to_have_url(base_url.rstrip("/") + "/strategies")
         expect(page.get_by_role("heading", name="策略研究", exact=True)).to_be_visible()
         page.get_by_role("button", name="新建策略").click()
         page.locator("#new-name").fill("浏览器隔离验证")
