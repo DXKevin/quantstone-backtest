@@ -179,3 +179,8 @@
 #factor-list-view .filters{margin-left:auto}
 #factor-list-view .research-create-actions{flex-shrink:0}
 @media(max-width:760px){#factor-list-view .search-box{width:100%}#factor-list-view .filters{margin-left:0;flex-wrap:wrap}#factor-list-view .research-create-actions{margin-left:auto;flex-wrap:wrap}}
+
+.factor-compile-log-panel{display:flex;flex-direction:column;flex:1;min-height:220px;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:5px;background:#fff}
+#factor-compile-log{flex:1;min-height:0;margin:0;padding:14px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#20252e;color:#e4e9f1;font:14px/1.8 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+.factor-code-toolbar #factor-compile-state{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.factor-code-toolbar button{flex-shrink:0}
+@media(max-width:900px){.factor-compile-log-panel{flex:auto;height:300px}}
