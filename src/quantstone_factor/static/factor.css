@@ -245,7 +245,7 @@
 .detection-group-layout .chart-legend{font-weight:600;font-size:13px}
 
 #factor-detection .ic-heading{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:4px}
-#factor-detection .ic-heading h3{margin:0;font-size:14px;flex:none}
+#factor-detection .chart-heading h3{margin:0;font-size:14px;font-weight:700;line-height:22px;flex:none}
 #factor-detection .ic-heading #detection-metrics{margin:0;gap:6px 0;align-items:center}
 #factor-detection .ic-heading #detection-metrics>div{padding:0 12px;border-left:1px solid #e1e6ee;gap:6px;font-size:12px;color:#758196}
 #factor-detection .ic-heading #detection-metrics strong{font-size:13px;font-weight:600;color:#35465b}
