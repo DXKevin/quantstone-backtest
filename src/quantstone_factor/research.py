@@ -427,6 +427,7 @@ class Research:
             path = self.path(self.projects, identifier) / 'factor.json'
             row = read(path)
             row['default_detection_schedule'] = config.schedule.model_dump() if config.schedule else None
+            row['default_detection_price_limits'] = config.price_limits
             row['updated_at'] = now()
             write(path, row)
             return self.get(identifier)
@@ -444,6 +445,8 @@ class Research:
                        factor_name=run.get('name', ''), horizon=config.schedule.holding_days if config.schedule else config.horizon, groups=config.groups,
                        return_label=config.return_label, label_version=2 if config.schedule else 1,
                        schedule=config.schedule.model_dump() if config.schedule else None,
+                       scope=config.scope.model_dump(), price_limits=config.price_limits,
+                       calculation_universe=read(run_path / 'config.json').get('universe') if (run_path / 'config.json').exists() else None,
                        status='running', created_at=now())
             write(path / 'detection.json', row)
             return row

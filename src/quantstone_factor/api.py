@@ -193,16 +193,17 @@ def cross_section(identifier: str, request: Request, day: str = '', as_of: str =
                 total=len(rows), items=rows[(page-1)*page_size:page*page_size])
 
 
-def calculate_detection(path, horizon, groups, progress=None, return_label='close_close', schedule=None):
+def calculate_detection(path, horizon, groups, progress=None, return_label='close_close', schedule=None, scope=None, price_limits=True):
     """Evaluate one immutable factor run against later adjusted-close returns."""
     try:
         from quantstone_sdk import QuantStoneClient
     except ImportError as exc:
         raise HTTPException(503, '未安装 QuantStone Data SDK，无法读取未来收益标签') from exc
-    from .models import TradingSchedule
+    from .models import TradingSchedule, DetectionScope
     from datetime import time
     from zoneinfo import ZoneInfo
     schedule = TradingSchedule.model_validate(schedule) if schedule else None
+    scope = DetectionScope.model_validate(scope or {})
     offset = schedule.entry_day if schedule else entry_offset(return_label)
     if schedule:
         horizon = schedule.entry_day + schedule.holding_days
@@ -220,6 +221,15 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
                 JOIN (SELECT day,MAX(as_of) AS as_of FROM values_table GROUP BY day) x
                 ON v.day=x.day AND v.as_of=x.as_of WHERE v.value IS NOT NULL
                 ORDER BY v.day,v.symbol''').fetchall()
+        source_symbols = {row[1] for row in factors}
+        excluded_scope = 0
+        if scope.mode == 'symbols':
+            allowed_symbols = set(scope.symbols)
+            selected = [row for row in factors if row[1] in allowed_symbols]
+            excluded_scope = len(factors) - len(selected)
+            factors = selected
+            if not factors:
+                raise ValueError('所选检测范围没有已计算的有效因子值；检测不能增加原计算未覆盖的股票')
         factor_days = sorted({date.fromisoformat(row[0]) for row in factors})
         if not factor_days:
             raise ValueError('因子结果没有有效截面')
@@ -255,7 +265,7 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         maps = price_maps(daily_rows, adjustment_rows)
         from .return_labels import trading_constraints
         progress('读取涨跌停价格')
-        limits = client.read('tushare.cn.stock.stk_limit', start=factor_days[0], end=required_end).to_pylist()
+        limits = client.read('tushare.cn.stock.stk_limit', start=factor_days[0], end=required_end).to_pylist() if price_limits else []
         buy_blocks, sell_blocks = trading_constraints(daily_rows, limits, return_label)
         basic = client.read('tushare.cn.stock.stock_basic').to_pylist()
         delistings = {r['ts_code']:date.fromisoformat(str(r['delist_date'])[:10])
@@ -276,6 +286,8 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
             from .schedule_data import execution_prices
             entries,exits,buy_blocks,sell_blocks = execution_prices(client,daily_rows,adjustment_rows,limits,schedule,
                 factor_days[0],required_end,{r[1] for r in factors},progress)
+        if not price_limits:
+            buy_blocks, sell_blocks = {}, {}
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
                            return_label=return_label, entry_prices=entries, exit_prices=exits,
                            suspensions=suspensions, delistings=delistings, buy_blocks=buy_blocks, sell_blocks=sell_blocks,
@@ -284,12 +296,20 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
                       if r.get('up_limit') is not None and r.get('down_limit') is not None}
         symbols = {r[1] for r in factors}
         result['price_limit_warnings'] = [dict(symbol=s,date=str(d),reason='涨跌停价记录不完整，本日未应用对应涨跌停成交限制')
-                                          for s,d in sorted(daily_keys-limit_keys) if s in symbols]
+                                          for s,d in sorted(daily_keys-limit_keys) if s in symbols] if price_limits else []
         for event in result.get('delisting_writeoffs',[]):
             event['name'] = names.get(event['symbol'],'')
         result['suspension_conflicts'] = suspension_conflicts
         result['market_status_confirmations'] = confirmations
         result['excluded_availability'] = excluded_availability
+        result['scope'] = scope.model_dump()
+        result['excluded_scope'] = excluded_scope
+        result['scope_unavailable_symbols'] = sorted(set(scope.symbols)-source_symbols)
+        result['price_limits'] = price_limits
+        result['calculation_universe'] = read(path / 'config.json').get('universe') if (path / 'config.json').exists() else None
+        if not price_limits:
+            result['trading_constraint_policy'] = 'suspension_cash_only'
+
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
@@ -324,7 +344,7 @@ def detection(identifier: str, request: Request,
     completed(request, identifier)
     if not refresh:
         for record in manager.detection_history(identifier):
-            if not record.get('schedule') and (record['horizon'], record['groups'], record['status'], record.get('return_label','close_close')) == (horizon, groups, 'completed', 'close_close'):
+            if not record.get('schedule') and record.get('scope', {}).get('mode', 'all') == 'all' and record.get('price_limits', True) and (record['horizon'], record['groups'], record['status'], record.get('return_label','close_close')) == (horizon, groups, 'completed', 'close_close'):
                 return manager.detection_detail(record['id'])['result']
     detail = create_detection(identifier, DetectionInput(horizon=horizon, groups=groups), request)
     return JSONResponse(detail, status_code=202)

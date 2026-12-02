@@ -107,6 +107,7 @@ class FactorInput(BaseModel):
     runtime: Literal['python', 'native'] = 'python'
     code: str = Field(default=TEMPLATE, max_length=500000)
     default_detection_schedule: TradingSchedule | None = None
+    default_detection_price_limits: bool = True
     preferred_return_label: Literal['close_close', 'next_open_close', 'open_vwap'] = 'close_close'
     universe: UniverseFilter = Field(default_factory=UniverseFilter)
     executable: str = ''
@@ -180,7 +181,26 @@ class RunInput(BaseModel):
         return self
 
 
+class DetectionScope(BaseModel):
+    mode: Literal['all', 'symbols'] = 'all'
+    symbols: list[str] = Field(default_factory=list)
+
+    @model_validator(mode='after')
+    def validate_scope(self):
+        import re
+        self.symbols = sorted(set(s.strip().upper() for s in self.symbols))
+        if self.mode == 'all' and self.symbols:
+            raise ValueError('全部计算样本不应指定股票代码')
+        if self.mode == 'symbols' and not self.symbols:
+            raise ValueError('指定检测范围时请填写股票代码')
+        if any(not re.fullmatch(r'\d{6}\.(SH|SZ|BJ)', s) for s in self.symbols):
+            raise ValueError('股票代码须包含交易所后缀，例如 000001.SZ')
+        return self
+
+
 class DetectionInput(BaseModel):
+    scope: DetectionScope = Field(default_factory=DetectionScope)
+    price_limits: bool = True
     schedule: TradingSchedule | None = None
     return_label: Literal['close_close', 'next_open_close', 'open_vwap'] = 'close_close'
     horizon: int = Field(default=20, ge=1, le=252)
