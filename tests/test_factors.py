@@ -570,3 +570,27 @@ def test_active_factor_tasks_include_both_kinds_without_results(tmp_path):
                 manager.active.pop(calculation['id'],None)
                 manager.active_detections.pop(detection['id'],None)
         assert client.get('/api/factor-tasks').json()==[]
+
+
+@pytest.mark.parametrize('suffix', ['', 'x', 'xx', 'xxx'])
+def test_factor_log_tail_preserves_utf8_and_complete_lines(tmp_path, suffix):
+    from quantstone_factor.storage import tail
+    path=tmp_path/'normal.log'
+    line='2026-12-02 原始快照323,172条；输出5,351只，有效4,683只。\n'
+    path.write_text(line*1000+suffix, encoding='utf-8')
+    result=tail(path)
+    assert '\ufffd' not in result
+    assert result.startswith('2026-12-02')
+    assert result.endswith(suffix if suffix else '\n')
+
+
+def test_factor_log_tail_partial_write_and_long_single_line(tmp_path):
+    from quantstone_factor.storage import tail
+    path=tmp_path/'normal.log'
+    assert tail(path)==''
+    path.write_bytes('日志正常\n'.encode()+'中文'.encode()[:2])
+    assert tail(path)=='日志正常\n'
+    path.write_text('中文'*20000, encoding='utf-8')
+    result=tail(path)
+    assert result and '\ufffd' not in result
+    assert set(result)<=set('中文')
