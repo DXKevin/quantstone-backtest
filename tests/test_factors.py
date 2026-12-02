@@ -691,3 +691,77 @@ def test_run_snapshots_and_applies_factor_universe(tmp_path):
         assert '北交所' in result['logs']['normal']
     finally:
         manager.close()
+
+
+def test_open_vwap_labels_and_nonoverlapping_capital():
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    days=[date(2026,1,5)+timedelta(days=i) for i in range(5)]
+    factors=[(day,symbol,value) for day in days[:4] for symbol,value in [('A',1),('B',2)]]
+    opens={(s,d):100. for s in ('A','B') for d in days}
+    closes={(s,d):100. for s in ('A','B') for d in days}
+    exits={(s,d):110. if s=='A' else 120. for s in ('A','B') for d in days}
+    result=calculate(factors,days,closes,horizon=1,groups=2,return_label='open_vwap',entry_prices=opens,exit_prices=exits)
+    assert result['mean_ic']==pytest.approx(1)
+    assert result['group_mean_returns']==pytest.approx([.1,.2])
+    assert result['group_curves'][-1]['values']==pytest.approx([1.21,1.44])
+    assert result['rebalance_dates']==[str(days[0]),str(days[2])]
+    assert result['methodology_version']==3
+    assert len(result['group_returns'])==4
+    assert result['group_turnover_annualized'][0]==pytest.approx(3*252/4)
+    assert result['group_curves'][0]['values']==[1.,1.]
+
+
+def test_next_open_label_uses_next_open_and_counts_first_day_return():
+    from datetime import date,timedelta
+    from quantstone_factor.detection import calculate
+    days=[date(2026,1,5)+timedelta(days=i) for i in range(3)]
+    factors=[(days[0],s,v) for s,v in [('A',1),('B',2)]]
+    opens={(s,d):50. for s in ('A','B') for d in days}
+    closes={(s,d):(55. if s=='A' else 60.) for s in ('A','B') for d in days}
+    result=calculate(factors,days,closes,horizon=1,groups=2,return_label='next_open_close',entry_prices=opens,exit_prices=closes)
+    assert result['group_curves'][0]['date']==str(days[1])
+    assert result['group_curves'][0]['values']==pytest.approx([1.1,1.2])
+    assert result['group_mean_returns']==pytest.approx([.1,.2])
+
+
+def test_return_label_available_time_and_vwap_units():
+    from datetime import date
+    from quantstone_factor.return_labels import eligible, price_maps
+    day=date(2026,1,5)
+    assert eligible('2026-01-05T09:25:00+08:00',day,'open_vwap')
+    assert not eligible('2026-01-05T15:01:00+08:00',day,'open_vwap')
+    assert not eligible('2026-01-05T01:31:00+00:00',day,'open_vwap')
+    maps=price_maps([dict(ts_code='A',trade_date=day,close=12,open=10,amount=1100,vol=1000)],
+                    [dict(ts_code='A',trade_date=day,adj_factor=2)])
+    assert maps['vwap']['A',day]==22
+    assert maps['open']['A',day]==20
+    assert maps['close']['A',day]==24
+
+
+def test_open_portfolio_missing_exit_is_not_fabricated():
+    from datetime import date,timedelta
+    from quantstone_factor.detection import calculate
+    days=[date(2026,1,5)+timedelta(days=i) for i in range(3)]
+    factors=[(days[0],s,v) for s,v in [('A',1),('B',2),('C',3)]]
+    opens={(s,d):100. for s in ('A','B','C') for d in days}
+    exits={('A',days[1]):110.,('B',days[1]):120.}
+    with pytest.raises(ValueError,match='缺少指定退出价格'):
+        calculate(factors,days,opens,horizon=1,groups=2,return_label='open_vwap',entry_prices=opens,exit_prices=exits)
+
+
+def test_detection_records_keep_return_label(tmp_path):
+    from quantstone_factor.models import DetectionInput
+    manager=Research(tmp_path)
+    try:
+        f=manager.save(FactorInput(name='labels',code=CODE))
+        run=manager.run(f['id'],RunInput(start='2026-01-05',end='2026-01-06'))
+        wait(manager,run['id'])
+        record=manager.begin_detection(run['id'],DetectionInput(horizon=1,groups=5,return_label='open_vwap'))
+        assert read(manager.detections/record['id']/'detection.json')['return_label']=='open_vwap'
+        assert manager.detection_history(run['id'])[0]['label_version']==1
+        assert DetectionInput().return_label=='close_close'
+        with pytest.raises(ValueError):
+            DetectionInput(return_label='unknown')
+    finally:
+        manager.close()

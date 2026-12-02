@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date
 import math
 import statistics
+from .return_labels import LABELS, entry_offset, open_portfolios
 
 
 def _day(value):
@@ -44,12 +45,16 @@ def _return(prices, symbol, start, end):
     return last/first-1
 
 
-def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None):
+def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None):
     """Calculate diagnostics from factor tuples and adjusted-close price mapping.
 
     factors: iterable of (day, symbol, value), with at most one selected observation
     timestamp per symbol/day. prices: (symbol, day) -> positive adjusted close.
     """
+    if return_label not in LABELS:
+        raise ValueError('未知收益口径')
+    entry_prices = prices if entry_prices is None else entry_prices
+    exit_prices = prices if exit_prices is None else exit_prices
     if horizon < 1:
         raise ValueError('收益周期必须为正整数')
     if groups < 2 or groups > 20:
@@ -60,6 +65,11 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     for day, symbol, value in factors:
         if value is not None and math.isfinite(float(value)):
             sections[_day(day)].append((str(symbol), float(value)))
+
+    def label_return(symbol, signal_day, end_day):
+        start_day = calendar[location[signal_day]+entry_offset(return_label)]
+        first, last = entry_prices.get((symbol,start_day)), exit_prices.get((symbol,end_day))
+        return last/first-1 if first is not None and last is not None and first>0 and last>0 else None
 
     progress = progress or (lambda *args: None)
     ic, period_means = [], [[] for _ in range(groups)]
@@ -74,7 +84,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         pairs = []
         if horizon_day:
             for symbol, value in sections[day]:
-                future = _return(prices, symbol, day, horizon_day)
+                future = label_return(symbol, day, horizon_day)
                 if future is None:
                     excluded_prices += 1
                 else:
@@ -91,7 +101,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         buckets = [[] for _ in range(groups)]
         if horizon_day:
             for index, (symbol, _) in enumerate(ordered):
-                future = _return(prices, symbol, day, horizon_day)
+                future = label_return(symbol, day, horizon_day)
                 if future is not None:
                     buckets[min(groups-1, index*groups//len(ordered))].append(future)
             for i, bucket in enumerate(buckets):
@@ -108,6 +118,19 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     for row in ic:
         total += direction*row['value']
         cumulative.append(dict(date=row['date'], value=total))
+
+    if return_label != 'close_close':
+        result = dict(horizon=horizon, groups=groups, direction=direction,
+            methodology_version=3, group_return_horizon=horizon,
+            mean_ic=mean, ic_std=std, icir=mean/std if std else None,
+            positive_ratio=sum(v>0 for v in values)/len(values), observations=len(ic),
+            excluded_horizon=excluded_horizon, excluded_prices=excluded_prices,
+            ic=ic, cumulative_ic=cumulative,
+            group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
+            group_mean_observations=[len(v) for v in period_means],
+            return_label=return_label, label=LABELS[return_label], label_version=1)
+        result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress))
+        return result
 
     # Equal capital at formation, fixed adjusted-share quantities until the
     # next scheduled rebalance. Daily weights drift with prices.
@@ -164,7 +187,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     periods = len(group_returns)
     annualized = [value**(252/periods)-1 if periods and value > 0 else None for value in net_values]
     regular_turnover = [row['values'] for row in turnovers if not row['initial']]
-    return dict(
+    result = dict(
         turnover_convention='half_l1_including_cash_excluding_initial',
         group_turnover=turnovers,
         group_turnover_mean=[statistics.fmean(row[i] for row in regular_turnover) if regular_turnover else None for i in range(groups)],
@@ -181,3 +204,6 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         group_returns=group_returns, group_curves=curves,
         group_annualized=annualized,
     )
+
+    result.update(return_label=return_label, label=LABELS[return_label], label_version=1)
+    return result

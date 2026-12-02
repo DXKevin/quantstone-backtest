@@ -1,0 +1,113 @@
+"""Versioned return labels, independent of factor computation and report UI."""
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+import math
+
+LABELS = {
+    'close_close': '当日收盘 → 第N日收盘',
+    'next_open_close': '次日开盘 → 第N日收盘',
+    'open_vwap': '当日开盘 → 第N日全天均价',
+}
+
+
+def entry_offset(label):
+    return 1 if label == 'next_open_close' else 0
+
+
+def eligible(available_at, entry_day, label):
+    # Close-to-close is a conventional statistical label, not executable P&L.
+    if label == 'close_close':
+        return True
+    stamp = datetime.fromisoformat(available_at)
+    if stamp.utcoffset() is None:
+        raise ValueError('因子可用时间必须包含时区')
+    return stamp <= datetime.combine(entry_day, time(9, 30), ZoneInfo('Asia/Shanghai'))
+
+
+def price_maps(daily, adjustments):
+    factors = {(r['ts_code'], r['trade_date']):r['adj_factor'] for r in adjustments}
+    maps = {key:{} for key in ('close','open','vwap')}
+    for row in daily:
+        key = row['ts_code'], row['trade_date']
+        adj = factors.get(key)
+        if adj is None or not math.isfinite(float(adj)) or float(adj) <= 0:
+            continue
+        volume, amount = row.get('vol'), row.get('amount')
+        vwap = float(amount)*10/float(volume) if amount is not None and volume is not None and float(volume)>0 else None
+        for field, value in [('close',row.get('close')),('open',row.get('open')),('vwap',vwap)]:
+            if value is not None:
+                adjusted = float(value)*float(adj)
+                if math.isfinite(adjusted) and adjusted>0:
+                    maps[field][key] = adjusted
+    return maps
+
+
+def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups, label, progress):
+    """Non-overlapping, fixed-share cohorts. Never recycle exit-day VWAP at open."""
+    import statistics
+    positions = {day:i for i,day in enumerate(calendar)}
+    first = min(positions[d] for d in sections if d in positions)
+    last = max(positions[d] for d in sections if d in positions)
+    offset = entry_offset(label)
+    stride = horizon+1 if label == 'open_vwap' else horizon
+    formations = [i for i in range(first,last+1,stride) if calendar[i] in sections and i+horizon<len(calendar)]
+    if not formations:
+        raise ValueError('没有完整的分组持有周期')
+    start, end = formations[0]+offset, formations[-1]+horizon
+    equity = [1.0]*groups
+    cash = list(equity)
+    holdings = [[] for _ in range(groups)]
+    curves, returns, turnovers, rebalances = [], [], [], []
+    missing = stale = 0
+    entry_schedule = {i+offset:i for i in formations}
+    exit_schedule = {i+horizon for i in formations}
+    for position in range(start,end+1):
+        day = calendar[position]
+        previous = list(equity)
+        if (position-start)%20==0 or position==end:
+            progress('计算分组组合',position-start+1,end-start+1)
+        if position in entry_schedule:
+            signal_day = calendar[entry_schedule[position]]
+            ordered = sorted(sections[signal_day],key=lambda r:(r[1],r[0]))
+            buckets = [[] for _ in range(groups)]
+            for index,(symbol,_) in enumerate(ordered):
+                price = entries.get((symbol,day))
+                if price is None:
+                    missing += 1
+                else:
+                    buckets[min(groups-1,index*groups//len(ordered))].append((symbol,price))
+            amounts=[]
+            for i,bucket in enumerate(buckets):
+                holdings[i]=[[s,equity[i]/len(bucket)/p,p] for s,p in bucket]
+                cash[i]=0. if bucket else equity[i]
+                amounts.append(1. if bucket else 0.)
+            turnovers.append(dict(date=str(day),initial=not rebalances,values=amounts))
+            rebalances.append(str(day))
+        exit_day = position in exit_schedule
+        sold=[]
+        for i,portfolio in enumerate(holdings):
+            sold.append(1. if portfolio else 0.)
+            for holding in portfolio:
+                price = (exits if exit_day else prices).get((holding[0],day))
+                if price is None:
+                    if exit_day:
+                        raise ValueError(f'{day} {holding[0]} 缺少指定退出价格，无法计算分组收益')
+                    stale += 1
+                else:
+                    holding[2] = price
+            equity[i]=cash[i]+sum(q*p for _,q,p in portfolio)
+            if exit_day:
+                cash[i]=equity[i];holdings[i]=[]
+        if exit_day:
+            turnovers.append(dict(date=str(day),initial=False,values=sold))
+        curves.append(dict(date=str(day),values=list(equity)))
+        returns.append(dict(date=str(day),returns=[v/p-1 if p else None for v,p in zip(equity,previous)]))
+    periods=len(returns)
+    regular=[t['values'] for t in turnovers if not t['initial']]
+    return dict(group_curves=curves,group_returns=returns,rebalance_dates=rebalances,
+        portfolio_schedule='non_overlapping_fixed_shares',rebalance_interval=stride,
+        group_annualized=[v**(252/periods)-1 if v>0 else None for v in equity],
+        valuation_missing_samples=stale,entry_missing_samples=missing,
+        turnover_convention='cash_entry_exit_half_l1_excluding_initial',group_turnover=turnovers,
+        group_turnover_mean=[statistics.fmean(t[i] for t in regular) if regular else None for i in range(groups)],
+        group_turnover_annualized=[sum(t[i] for t in regular)*252/periods if regular else None for i in range(groups)])

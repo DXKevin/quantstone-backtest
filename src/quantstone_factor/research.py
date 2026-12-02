@@ -433,6 +433,7 @@ class Research:
             path.mkdir()
             row = dict(id=identifier, record_number=self.next_record_number('D'), factor_run_id=run_identifier, factor_id=run['factor_id'],
                        factor_name=run.get('name', ''), horizon=config.horizon, groups=config.groups,
+                       return_label=config.return_label, label_version=1,
                        status='running', created_at=now())
             write(path / 'detection.json', row)
             return row

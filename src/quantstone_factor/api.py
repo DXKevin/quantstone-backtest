@@ -12,6 +12,7 @@ from .models import DetectionInput, FactorInput, FactorRename, FolderCreate, Fol
 from .storage import read
 from .analysis import describe
 from .detection import calculate
+from .return_labels import LABELS, eligible, entry_offset, price_maps
 
 
 router = APIRouter()
@@ -187,7 +188,7 @@ def cross_section(identifier: str, request: Request, day: str = '', as_of: str =
                 total=len(rows), items=rows[(page-1)*page_size:page*page_size])
 
 
-def calculate_detection(path, horizon, groups, progress=None):
+def calculate_detection(path, horizon, groups, progress=None, return_label='close_close'):
     """Evaluate one immutable factor run against later adjusted-close returns."""
     try:
         from quantstone_sdk import QuantStoneClient
@@ -203,7 +204,7 @@ def calculate_detection(path, horizon, groups, progress=None):
         calendar = sorted(row['cal_date'] for row in calendar_rows if row['is_open'] and row['cal_date'] <= last_available)
         with sqlite3.connect(path / 'results.sqlite') as db:
             # A daily detector uses the last observation timestamp of each day.
-            factors = db.execute('''SELECT v.day,v.symbol,v.value FROM values_table v
+            factors = db.execute('''SELECT v.day,v.symbol,v.value,v.available_at FROM values_table v
                 JOIN (SELECT day,MAX(as_of) AS as_of FROM values_table GROUP BY day) x
                 ON v.day=x.day AND v.as_of=x.as_of WHERE v.value IS NOT NULL
                 ORDER BY v.day,v.symbol''').fetchall()
@@ -211,27 +212,35 @@ def calculate_detection(path, horizon, groups, progress=None):
         if not factor_days:
             raise ValueError('因子结果没有有效截面')
         positions = {day:i for i,day in enumerate(calendar)}
+        excluded_availability = 0
+        selected = []
+        for signal, symbol, value, available in factors:
+            position = positions.get(date.fromisoformat(signal))
+            if position is None or position+entry_offset(return_label)>=len(calendar):
+                continue
+            if eligible(available, calendar[position+entry_offset(return_label)], return_label):
+                selected.append((signal,symbol,value))
+            else:
+                excluded_availability += 1
+        factors = selected
+        if not factors:
+            raise ValueError('没有在所选买入时点前可用的因子值，请更换收益口径')
         required_end = max((calendar[min(len(calendar)-1, positions[day]+horizon)]
                             for day in factor_days if day in positions), default=factor_days[-1])
         progress('读取日线与复权因子')
         daily = client.read('tushare.cn.stock.daily', start=factor_days[0], end=required_end)
         adjustment = client.read('tushare.cn.stock.adj_factor', start=factor_days[0], end=required_end)
-        closes = {(row['ts_code'], row['trade_date']): row['close'] for row in daily.select(['ts_code','trade_date','close']).to_pylist()}
-        prices = {}
-        for row in adjustment.select(['ts_code','trade_date','adj_factor']).to_pylist():
-            key = row['ts_code'], row['trade_date']
-            close, factor = closes.get(key), row['adj_factor']
-            if close is not None and factor is not None:
-                value = float(close)*float(factor)
-                if value > 0:
-                    prices[key] = value
-        result = calculate(factors, calendar, prices, horizon=horizon, groups=groups, progress=progress)
+        maps = price_maps(daily.to_pylist(), adjustment.to_pylist())
+        result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
+                           return_label=return_label, entry_prices=maps['close' if return_label=='close_close' else 'open'],
+                           exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'])
+        result['excluded_availability'] = excluded_availability
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
         raise HTTPException(503, f'未来收益数据读取失败：{exc}') from exc
     result.update(generated_at=datetime.now(timezone.utc).isoformat(),
-                  label='复权收盘价未来收益', price_coverage_end=str(last_available))
+                  label=LABELS[return_label], price_coverage_end=str(last_available))
     return result
 
 
@@ -260,7 +269,7 @@ def detection(identifier: str, request: Request,
     completed(request, identifier)
     if not refresh:
         for record in manager.detection_history(identifier):
-            if (record['horizon'], record['groups'], record['status']) == (horizon, groups, 'completed'):
+            if (record['horizon'], record['groups'], record['status'], record.get('return_label','close_close')) == (horizon, groups, 'completed', 'close_close'):
                 return manager.detection_detail(record['id'])['result']
     detail = create_detection(identifier, DetectionInput(horizon=horizon, groups=groups), request)
     return JSONResponse(detail, status_code=202)

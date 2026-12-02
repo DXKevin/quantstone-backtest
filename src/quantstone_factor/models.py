@@ -66,6 +66,7 @@ class FactorInput(BaseModel):
     description: str = Field(default='', max_length=4000)
     runtime: Literal['python', 'native'] = 'python'
     code: str = Field(default=TEMPLATE, max_length=500000)
+    preferred_return_label: Literal['close_close', 'next_open_close', 'open_vwap'] = 'close_close'
     universe: UniverseFilter = Field(default_factory=UniverseFilter)
     executable: str = ''
     source_directory: str = ''
@@ -139,5 +140,6 @@ class RunInput(BaseModel):
 
 
 class DetectionInput(BaseModel):
+    return_label: Literal['close_close', 'next_open_close', 'open_vwap'] = 'close_close'
     horizon: int = Field(default=20, ge=1, le=252)
     groups: int = Field(default=10, ge=2, le=20)
