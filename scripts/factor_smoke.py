@@ -40,7 +40,7 @@ def main():
                     page.locator('#factor-create-tags').fill('动量、日频')
                     page.locator('#factor-create-submit').click()
                     expect(page.locator('#factor-workspace')).to_be_visible()
-                    expect(page.locator('.cm-editor')).to_be_visible()
+                    expect(page.locator('#factor-code .cm-editor')).to_be_visible()
                     import json
                     page.screenshot(path='/tmp/quantstone-factor-workspace.png',full_page=True)
                     page.locator('.factor-settings summary').click()
