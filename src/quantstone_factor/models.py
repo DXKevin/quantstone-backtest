@@ -56,11 +56,17 @@ def compute(context):
 '''
 
 
+class UniverseFilter(BaseModel):
+    exclude_st: bool = False
+    exclude_bj: bool = False
+
+
 class FactorInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default='', max_length=4000)
     runtime: Literal['python', 'native'] = 'python'
     code: str = Field(default=TEMPLATE, max_length=500000)
+    universe: UniverseFilter = Field(default_factory=UniverseFilter)
     executable: str = ''
     source_directory: str = ''
     build_command: str = ''
@@ -121,6 +127,7 @@ class FactorRename(BaseModel):
 
 
 class RunInput(BaseModel):
+    universe: UniverseFilter | None = None
     start: date
     end: date
 

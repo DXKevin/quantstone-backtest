@@ -70,7 +70,7 @@ def inspect(run):
     config = read(run/'config.json')
     manifest = read(run/'snapshot.json') if (run/'snapshot.json').exists() else {'version': 0, 'note': '历史记录仅展示当时保存的文件，未保存的源码无法恢复。'}
     entries = [dict(path=p.relative_to(run/'source').as_posix(), size=p.stat().st_size) for p in files(run/'source')]
-    return dict(manifest=manifest, files=entries, runtime=config['runtime'], params=config.get('params', {}), executable_hash=config.get('hashes', {}).get('program'))
+    return dict(manifest=manifest, files=entries, runtime=config['runtime'], params=config.get('params', {}), universe=config.get('universe', {}), executable_hash=config.get('hashes', {}).get('program'))
 
 
 def source_file(run, name):

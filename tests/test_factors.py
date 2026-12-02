@@ -651,3 +651,43 @@ def test_snapshot_routes_and_copy_old_source(tmp_path):
             assert z.read('source/factor.py').decode() == CODE
         (client.app.state.factors.runs / result['id'] / 'snapshot.json').unlink()
         assert client.get(base).json()['manifest']['version'] == 0
+
+
+def test_universe_uses_historical_st_names_and_exchange():
+    from quantstone_factor.universe import Universe
+    names = [dict(ts_code='000001.SZ', name='正常名称', start_date='2020-01-01', end_date='2020-06-30'),
+             dict(ts_code='000001.SZ', name='*ST测试', start_date='2020-07-01', end_date='2021-01-01'),
+             dict(ts_code='000001.SZ', name='恢复名称', start_date='2021-01-02', end_date=None)]
+    u=Universe({'exclude_st':True,'exclude_bj':True}, names)
+    assert u.allows('000001.SZ','2020-06-30')
+    assert not u.allows('000001.SZ','2020-07-01')
+    assert not u.allows('000001.SZ','2021-01-01')
+    assert u.allows('000001.SZ','2021-01-02')
+    assert not u.allows('920001.BJ','2021-01-02')
+    assert not u.allows('000002.SZ','2021-01-02')
+    assert u.rejected['历史名称缺失']==1
+    assert Universe().allows('920001.BJ','2021-01-02')
+
+
+def test_universe_filters_native_output_and_preserves_schema(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from quantstone_factor.universe import Universe, filter_output
+    values=[dict(symbol=s,as_of='2026-01-05T15:00:00+08:00',available_at='2026-01-05T15:01:00+08:00',value=1.) for s in ('000001.SZ','920001.BJ')]
+    pq.write_table(pa.Table.from_pylist(values),tmp_path/'output.parquet')
+    filter_output(tmp_path,{},Universe({'exclude_bj':True}))
+    assert pq.read_table(tmp_path/'output.parquet').to_pylist()==values[:1]
+
+
+def test_run_snapshots_and_applies_factor_universe(tmp_path):
+    manager=Research(tmp_path)
+    try:
+        factor=manager.save(FactorInput(name='pool',code=CODE.replace('000002.SZ','920001.BJ'),universe={'exclude_bj':True}))
+        run=manager.run(factor['id'],RunInput(start='2026-01-05',end='2026-01-06'))
+        result=wait(manager,run['id'])
+        assert result['status']=='completed'
+        assert result['summary']['rows']==2
+        assert read(manager.runs/run['id']/'config.json')['universe']['exclude_bj']
+        assert '北交所' in result['logs']['normal']
+    finally:
+        manager.close()

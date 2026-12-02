@@ -111,3 +111,7 @@ def compute(context):
 ## 首页运行任务
 
 `GET /api/factor-tasks` 返回当前进程管理的运行中计算和检测任务，统一返回kind、id、record_number、factor_id、factor_name、run_id、created_at、配置及progress；不读取历史结果表或日志。首页每2秒更新，隐藏标签页降为10秒，返回立即刷新。完成任务自动移出运行区，历史仍在对应计算/检测记录中。任务链接使用 `/factors/{factor_id}?run={run_id}&detection={detection_id}`，计算任务省略detection。
+
+### 股票池筛选
+计算配置支持排除 ST/*ST、排除北交所，默认关闭；按因子保存默认值并冻结到每次 config.json，可在工程快照版本信息查看。ST按观测日对应的namechange名称判断（含SST/S*ST），缺少历史名称时跳过并汇总告警，不回退当前名称。北交所以.BJ代码识别。
+Python 可用 context.allows(symbol, date) 提前过滤输入；Rust job.json 包含 universe。无论代码是否主动处理，框架都会在输出校验前统一过滤 Parquet，后续统计、检测、导出一致。通用输出过滤不会重新计算截面排名等依赖股票池的因子；这类因子必须在代码中提前应用筛选，其他代码仅能过滤最终样本。历史计算和检测不变，修改筛选需新计算。

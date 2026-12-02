@@ -332,7 +332,7 @@ class Research:
                 (path / 'program').chmod(0o700)
                 with (path / 'program').open('rb') as stream:
                     hashes['program'] = hashlib.file_digest(stream, 'sha256').hexdigest()
-            snapshot = dict(factor, **config.model_dump(mode='json'), protocol=1, hashes=hashes)
+            snapshot = dict(factor, **config.model_dump(mode='json', exclude_none=True), protocol=1, hashes=hashes)
             write(path / 'config.json', snapshot)
             row = dict(id=run_id, record_number=self.next_record_number('C'), factor_id=identifier, name=factor['name'], status='running',
                        display_format=factor.get('display_format', 'number'),

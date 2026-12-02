@@ -352,3 +352,5 @@
 .factor-result-actions{display:flex;align-items:center;gap:8px;margin-left:auto}.factor-page #factor-result .result-titlebar .factor-result-actions .secondary{margin-left:0}
 
 .factor-page #factor-result .result-titlebar .factor-result-actions .secondary{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid #d7dee9;border-radius:4px;background:#fff;color:#3569db;font-size:13px;font-weight:400;line-height:1;white-space:nowrap;text-decoration:none}
+
+.factor-universe{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:13px}.factor-universe>span{color:#718198}.factor-page .factor-universe label{display:flex;align-items:center;gap:6px;margin:0}.factor-universe input{accent-color:#3569db;width:14px;height:14px;margin:0}

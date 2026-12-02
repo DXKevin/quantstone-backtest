@@ -10,15 +10,20 @@ import traceback
 from zoneinfo import ZoneInfo
 
 from .storage import read, write
+from .universe import Universe, filter_output
 
 
 class Context:
-    def __init__(self, path, config):
+    def __init__(self, path, config, universe=None):
         self.path = path
         self.start, self.end = date.fromisoformat(config['start']), date.fromisoformat(config['end'])
         self.params = config['params']
+        self.universe = universe
         self.writer = None
         self.count = 0
+
+    def allows(self, symbol, day):
+        return self.universe.allows(symbol, day) if self.universe else True
 
     def log(self, message):
         print(str(message), flush=True)
@@ -130,22 +135,26 @@ def validate(path, config):
 def run(path):
     config = read(path / 'config.json')
     write(path / 'progress.json', dict(stage='computing', completed=0, total=None))
+    universe = Universe(config.get('universe'))
     if config['runtime'] == 'python':
         sys.path.insert(0, str(path / 'source'))
         spec = importlib.util.spec_from_file_location('factor_program', path / 'source/factor.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        context = Context(path, config)
+        context = Context(path, config, universe)
         try:
             module.compute(context)
         finally:
             context.close()
     else:
         job = {k: config[k] for k in ['protocol', 'start', 'end', 'params']}
+        job['universe'] = config.get('universe', {})
         job.update(output_path=str(path / 'output.parquet'), progress_path=str(path / 'progress.json'), warning_path=str(path / 'warning.log'))
         write(path / 'job.json', job)
         # No shell and no intermediate Python copy of raw input datasets.
         subprocess.run([str(path / 'program'), str(path / 'job.json')], check=True)
+    filter_output(path, config, universe)
+    universe.report(Context(path, config))
     validate(path, config)
 
 
