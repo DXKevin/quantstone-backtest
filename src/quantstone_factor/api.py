@@ -264,3 +264,34 @@ def detection(identifier: str, request: Request,
                 return manager.detection_detail(record['id'])['result']
     detail = create_detection(identifier, DetectionInput(horizon=horizon, groups=groups), request)
     return JSONResponse(detail, status_code=202)
+
+
+@router.get('/api/factor-runs/{identifier}/snapshot')
+def snapshot_info(identifier: str, request: Request):
+    return invoke(request.app.state.factors.snapshot, identifier)
+
+
+@router.get('/api/factor-runs/{identifier}/snapshot/file')
+def snapshot_file(identifier: str, request: Request, path: str):
+    return {'content': invoke(request.app.state.factors.snapshot_file, identifier, path)}
+
+
+@router.post('/api/factor-runs/{identifier}/snapshot/copy', status_code=201)
+def snapshot_copy(identifier: str, request: Request):
+    return invoke(request.app.state.factors.copy_snapshot, identifier)
+
+
+@router.get('/api/factor-runs/{identifier}/snapshot/download')
+def snapshot_download(identifier: str, request: Request):
+    import tempfile
+    from starlette.background import BackgroundTask
+    from .snapshot import archive
+    path = invoke(request.app.state.factors.path, request.app.state.factors.runs, identifier)
+    with tempfile.NamedTemporaryFile(suffix='.zip', delete=False) as stream:
+        destination = Path(stream.name)
+    try:
+        archive(path, destination)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    return FileResponse(destination, filename=f'factor-{identifier}-source.zip', background=BackgroundTask(destination.unlink, missing_ok=True))

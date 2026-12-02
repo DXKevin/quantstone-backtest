@@ -62,6 +62,8 @@ class FactorInput(BaseModel):
     runtime: Literal['python', 'native'] = 'python'
     code: str = Field(default=TEMPLATE, max_length=500000)
     executable: str = ''
+    source_directory: str = ''
+    build_command: str = ''
     params: dict = Field(default_factory=lambda: {'input_path': ''})
     display_format: Literal['number', 'percent'] = 'number'
     folder: str = Field(default='默认目录', max_length=120)

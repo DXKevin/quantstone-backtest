@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from .storage import read, write, tail
 from .models import FactorInput
+from . import snapshot as project_snapshot
 
 
 def now():
@@ -227,6 +228,32 @@ class Research:
                 raise
             return copied
 
+    def snapshot(self, identifier):
+        return project_snapshot.inspect(self.path(self.runs, identifier))
+
+    def snapshot_file(self, identifier, name):
+        return project_snapshot.source_file(self.path(self.runs, identifier), name)
+
+    def copy_snapshot(self, identifier):
+        with self.lock:
+            path = self.path(self.runs, identifier)
+            config = read(path / 'config.json')
+            data = FactorInput.model_validate(dict(config, name=config['name'][:100] + ' · 历史副本'))
+            data.code = (path / 'source/factor.py').read_text(encoding='utf-8')
+            copied = self.save(data)
+            target = Path(copied['directory'])
+            try:
+                project_snapshot.copy_sources(path / 'source', target)
+                if data.runtime == 'native':
+                    shutil.copy2(path / 'program', target / 'program')
+                    (target / 'program').chmod(0o700)
+                    data.executable = str(target / 'program')
+                    data.source_directory = str(target / 'native') if (target / 'native').is_dir() else ''
+                return self.save(data, copied['id'])
+            except Exception:
+                shutil.rmtree(target)
+                raise
+
     def history(self, identifier):
         self.path(self.projects, identifier)
         with self.lock:
@@ -295,18 +322,11 @@ class Research:
             path.mkdir()
             source = path / 'source'
             source.mkdir()
-            hashes = {}
-            # Snapshot Python helpers, not input datasets or Rust target directories.
-            project = self.projects / identifier
-            for file in sorted(project.rglob('*.py')):
-                relative = file.relative_to(project)
-                if any(part in {'.venv', 'target', 'data', '.git', '__pycache__'} for part in relative.parts):
-                    continue
-                if file.resolve().is_relative_to(project):
-                    target = source / relative
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(file, target)
-                    hashes[str(relative)] = hashlib.sha256(target.read_bytes()).hexdigest()
+            try:
+                hashes = project_snapshot.capture(self.projects / identifier, path, factor)
+            except Exception:
+                shutil.rmtree(path)
+                raise
             if executable:
                 shutil.copyfile(executable, path / 'program')
                 (path / 'program').chmod(0o700)

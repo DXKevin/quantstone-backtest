@@ -594,3 +594,60 @@ def test_factor_log_tail_partial_write_and_long_single_line(tmp_path):
     result=tail(path)
     assert result and '\ufffd' not in result
     assert set(result)<=set('中文')
+
+
+def test_project_snapshot_multifile_native_and_exclusions(tmp_path):
+    from quantstone_factor import snapshot
+    import zipfile
+    project = tmp_path / 'project'
+    native = tmp_path / 'rust'
+    run = tmp_path / 'run'
+    project.mkdir(); native.mkdir(); run.mkdir()
+    (project / 'factor.py').write_text(CODE)
+    (native / 'src').mkdir()
+    (native / 'src/main.rs').write_text('fn main() {}')
+    (native / 'Cargo.toml').write_text('[package]\nname="fixture"')
+    (native / 'Cargo.lock').write_text('version = 4')
+    (native / 'target').mkdir()
+    (native / 'target/generated.rs').write_text('excluded')
+    (native / 'data').mkdir()
+    (native / 'data/source.py').write_text('excluded')
+    (native / 'external.rs').symlink_to(project / 'factor.py')
+    factor = dict(runtime='native', source_directory=str(native), build_command='cargo build --release')
+    hashes = snapshot.capture(project, run, factor)
+    assert set(hashes) == {'factor.py', 'native/Cargo.toml', 'native/Cargo.lock', 'native/src/main.rs'}
+    (native / 'src/main.rs').write_text('changed')
+    assert snapshot.source_file(run, 'native/src/main.rs') == 'fn main() {}'
+    with pytest.raises(ValueError):
+        snapshot.source_file(run, '../config.json')
+    write(run / 'config.json', dict(factor, params={}))
+    (run / 'values.parquet').write_bytes(b'never include')
+    archive = tmp_path / 'snapshot.zip'
+    snapshot.archive(run, archive)
+    with zipfile.ZipFile(archive) as z:
+        assert 'source/native/Cargo.lock' in z.namelist()
+        assert 'values.parquet' not in z.namelist()
+
+
+def test_snapshot_routes_and_copy_old_source(tmp_path):
+    import io
+    import zipfile
+    headers = {'X-Quantstone-Client': 'workbench'}
+    with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
+        factor = client.post('/api/factors', headers=headers, json={'name':'snapshot', 'code': CODE}).json()
+        result = client.post(f"/api/factors/{factor['id']}/runs", headers=headers,
+                             json={'start':'2026-01-05', 'end':'2026-01-06'}).json()
+        wait(client.app.state.factors, result['id'])
+        base = f"/api/factor-runs/{result['id']}/snapshot"
+        client.put('/api/factors/'+factor['id'], headers=headers, json={'name':'changed','code':'changed'})
+        assert client.get(base).json()['files'][0]['path'] == 'factor.py'
+        assert client.get(base+'/file', params={'path':'factor.py'}).json()['content'] == CODE
+        assert client.get(base+'/file', params={'path':'../config.json'}).status_code == 422
+        copied = client.post(base+'/copy', headers=headers).json()
+        assert copied['id'] != factor['id']
+        assert copied['code'] == CODE
+        assert client.get('/api/factors/'+copied['id']+'/runs').json() == []
+        with zipfile.ZipFile(io.BytesIO(client.get(base+'/download').content)) as z:
+            assert z.read('source/factor.py').decode() == CODE
+        (client.app.state.factors.runs / result['id'] / 'snapshot.json').unlink()
+        assert client.get(base).json()['manifest']['version'] == 0
