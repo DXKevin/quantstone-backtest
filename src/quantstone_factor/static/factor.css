@@ -354,3 +354,11 @@
 .factor-page #factor-result .result-titlebar .factor-result-actions .secondary{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid #d7dee9;border-radius:4px;background:#fff;color:#3569db;font-size:13px;font-weight:400;line-height:1;white-space:nowrap;text-decoration:none}
 
 .factor-universe{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:13px}.factor-universe>span{color:#718198}.factor-page .factor-universe label{display:flex;align-items:center;gap:6px;margin:0}.factor-universe input{accent-color:#3569db;width:14px;height:14px;margin:0}
+
+.detection-modal{width:calc(100vw - 64px);max-width:1520px;max-height:calc(100dvh - 64px);padding:0;border:1px solid #cfd7e3;border-radius:8px;color:#263346;background:#fff;box-shadow:0 20px 70px #10182738;overflow:hidden;font:13px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.detection-modal::backdrop{background:#18243366;backdrop-filter:blur(3px)}
+.detection-modal[open]{display:flex;flex-direction:column}
+.detection-modal-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #dde3ec;flex-shrink:0}.detection-modal-header strong{font-size:15px}.detection-modal-header button{font-size:23px;border:0;background:transparent;color:#7b899e;cursor:pointer}
+.detection-modal .detection-history-table,.detection-modal-body{overflow:auto;min-height:0;padding:12px 16px}.detection-modal table{width:100%;border-collapse:collapse;white-space:nowrap}.detection-modal th{position:sticky;top:0;background:#f5f7fb}.detection-modal td,.detection-modal th{padding:10px 12px;text-align:left;border-bottom:1px solid #e5eaf1}.detection-modal tbody tr{cursor:pointer}.detection-modal tbody tr:hover,.detection-modal tr.selected{background:#edf3ff}
+#detection-warning-dialog{max-width:1000px}#detection-warning-toggle{color:#96620e;border-color:#dfc494}#detection-warning-body details{margin-top:12px}#detection-warning-body details>div{padding:7px 0;border-top:1px solid #eadbc1}
+@media(max-width:700px){.detection-modal{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}}
