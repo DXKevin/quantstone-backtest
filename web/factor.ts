@@ -1,5 +1,6 @@
 import {bindFolderCreation} from './folders';
 import {basicSetup, EditorView} from 'codemirror';
+import {EditorState, Compartment} from '@codemirror/state';
 import {python} from '@codemirror/lang-python';
 import {oneDark} from '@codemirror/theme-one-dark';
 import {keymap} from '@codemirror/view';
@@ -191,22 +192,49 @@ $('detection-history-toggle').onclick=()=>{const panel=$('detection-history-pane
 function copyIcon(){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d','M9 8h11v13H9zM15 8V3H4v13h5');svg.append(path);return svg;}
 bindFolderCreation('factor-folder-new','/api/factor-folders',async()=>{set('factor-search','');set('factor-status-filter','');[factors,factorFolders]=await Promise.all([api<Factor[]>('/api/factors'),api<string[]>('/api/factor-folders')]);list();});
 
-let snapshotRun='';
-$('factor-snapshot').onclick=()=>action(async()=>{
- if(!run)return; snapshotRun=run.id;
+let snapshotRun='', snapshotRequest=0;
+const snapshotLanguage=new Compartment();
+const snapshotEditor=new EditorView({parent:$('snapshot-code'),extensions:[basicSetup,oneDark,EditorState.readOnly.of(true),EditorView.editable.of(false),snapshotLanguage.of([]),EditorView.contentAttributes.of({'aria-label':'历史源码（只读）'}),EditorView.theme({'&':{height:'100%'},'.cm-scroller':{overflow:'auto',fontFamily:'Consolas, "Liberation Mono", monospace',lineHeight:'1.65'},'.cm-content':{padding:'12px 0'},'.cm-gutters':{paddingRight:'8px'}})]});
+function snapshotError(error:unknown){$('snapshot-error').textContent=error instanceof Error?error.message:String(error);$('snapshot-error').hidden=false;}
+async function selectSnapshotFile(base:string,path:string){
+ const ticket=++snapshotRequest;
+ $('snapshot-path').textContent=path;
+ $('snapshot-language').textContent='正在加载…';$('snapshot-lines').textContent='';
+ snapshotEditor.dispatch({changes:{from:0,to:snapshotEditor.state.doc.length,insert:''}});
+ document.querySelectorAll<HTMLButtonElement>('#snapshot-files button').forEach(button=>button.setAttribute('aria-current',String(button.dataset.path===path)));
+ try{const result=await api<{content:string}>(base+'/file?path='+encodeURIComponent(path));if(ticket!==snapshotRequest)return;
+ snapshotEditor.dispatch({changes:{from:0,to:snapshotEditor.state.doc.length,insert:result.content},effects:snapshotLanguage.reconfigure(path.endsWith('.py')?python():[]),selection:{anchor:0}});
+ snapshotEditor.scrollDOM.scrollTop=0;snapshotEditor.scrollDOM.scrollLeft=0;
+ $('snapshot-language').textContent=(path.endsWith('.py')?'Python':path.endsWith('.rs')?'Rust':path.endsWith('.toml')?'TOML':'文本')+' · UTF-8';
+ $('snapshot-lines').textContent=snapshotEditor.state.doc.lines+' 行';
+ }catch(error){if(ticket===snapshotRequest){$('snapshot-language').textContent='加载失败';snapshotError(error);}}
+}
+$('factor-snapshot').onclick=()=>{void (async()=>{
+ if(!run)return; snapshotRun=run.id;++snapshotRequest;
  const base=`/api/factor-runs/${snapshotRun}/snapshot`;
- const data=await api<{files:{path:string;size:number}[];manifest:{note:string;environment?:Record<string,string>;build_command?:string};params:Record<string,unknown>;executable_hash?:string}>(base);
- $('snapshot-info').textContent=data.manifest.note;
+ $('snapshot-record').textContent=recordLabel('C',run);$('snapshot-error').hidden=true;$('snapshot-details').hidden=true;$('snapshot-details-toggle').setAttribute('aria-expanded','false');
+ $('snapshot-files').replaceChildren();$('snapshot-count').textContent='';$('snapshot-path').textContent='正在加载…';$('snapshot-language').textContent='';$('snapshot-lines').textContent='';
+ snapshotEditor.dispatch({changes:{from:0,to:snapshotEditor.state.doc.length,insert:''}});
  $<HTMLAnchorElement>('snapshot-download').href=base+'/download';
- $('snapshot-code').textContent=JSON.stringify({环境:data.manifest.environment,构建命令:data.manifest.build_command,参数:data.params,程序SHA256:data.executable_hash},null,2);
- const tree=$('snapshot-files');tree.replaceChildren();
+ $<HTMLDialogElement>('snapshot-dialog').showModal();snapshotEditor.requestMeasure();
+ const current=snapshotRun;
+ const data=await api<{files:{path:string;size:number}[];manifest:{note:string;environment?:Record<string,string>;build_command?:string};params:Record<string,unknown>;executable_hash?:string}>(base);
+ if(current!==snapshotRun||!$<HTMLDialogElement>('snapshot-dialog').open)return;
+ $('snapshot-info').textContent=data.manifest.note;
+ const metadata=$('snapshot-metadata');metadata.replaceChildren();
+ const fields:Record<string,string>={...data.manifest.environment};if(data.manifest.build_command)fields['构建命令']=data.manifest.build_command;if(Object.keys(data.params).length)fields['计算参数']=JSON.stringify(data.params);if(data.executable_hash)fields['程序 SHA-256']=data.executable_hash;
+ for(const [name,value] of Object.entries(fields)){const label=document.createElement('dt'),content=document.createElement('dd');label.textContent=name;content.textContent=value;metadata.append(label,content);}
+ const tree=$('snapshot-files');$('snapshot-count').textContent=String(data.files.length);
  const folders=new Map<string,HTMLElement>([['',tree]]);
  for(const file of data.files){
   const parts=file.path.split('/');let prefix='';let parent=tree;
-  for(const part of parts.slice(0,-1)){const key=prefix+part+'/';if(!folders.has(key)){const folder=document.createElement('details');folder.open=true;const label=document.createElement('summary');label.textContent=part;folder.append(label);const body=document.createElement('div');body.style.paddingLeft='14px';folder.append(body);parent.append(folder);folders.set(key,body);}parent=folders.get(key)!;prefix=key;}
-  const button=document.createElement('button');button.textContent=parts.at(-1)!;button.style.cssText='display:block;margin:4px 0;text-align:left';button.onclick=()=>action(async()=>{const result=await api<{content:string}>(base+'/file?path='+encodeURIComponent(file.path));$('snapshot-code').textContent=result.content;});parent.append(button);
+  for(const part of parts.slice(0,-1)){const key=prefix+part+'/';if(!folders.has(key)){const folder=document.createElement('details');folder.open=true;const label=document.createElement('summary');label.textContent=part;folder.append(label);const body=document.createElement('div');body.className='snapshot-branch';folder.append(body);parent.append(folder);folders.set(key,body);}parent=folders.get(key)!;prefix=key;}
+  const button=document.createElement('button');button.textContent=parts.at(-1)!;button.title=file.path;button.dataset.path=file.path;button.onclick=()=>void selectSnapshotFile(base,file.path);parent.append(button);
  }
- $<HTMLDialogElement>('snapshot-dialog').showModal();
-});
+ const entry=data.files.find(f=>f.path==='native/src/main.rs')||data.files.find(f=>f.path==='factor.py')||data.files[0];
+ if(entry)await selectSnapshotFile(base,entry.path);else $('snapshot-path').textContent='此记录未保存源码';
+ })().catch(snapshotError);};
+$('snapshot-details-toggle').onclick=()=>{const details=$('snapshot-details');details.hidden=!details.hidden;$('snapshot-details-toggle').setAttribute('aria-expanded',String(!details.hidden));snapshotEditor.requestMeasure();};
 $('snapshot-close').onclick=()=>$<HTMLDialogElement>('snapshot-dialog').close();
-$('snapshot-copy').onclick=()=>action(async()=>{const copied=await api<Factor>(`/api/factor-runs/${snapshotRun}/snapshot/copy`,'POST');location.href='/factors/'+copied.id;});
+$('snapshot-dialog').addEventListener('close',()=>{++snapshotRequest;});
+$('snapshot-copy').onclick=()=>{const button=$<HTMLButtonElement>('snapshot-copy');button.disabled=true;void (async()=>{try{const copied=await api<Factor>(`/api/factor-runs/${snapshotRun}/snapshot/copy`,'POST');location.href='/factors/'+copied.id;}catch(error){snapshotError(error);}finally{button.disabled=false;}})();};
