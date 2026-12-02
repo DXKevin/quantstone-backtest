@@ -746,8 +746,9 @@ def test_open_portfolio_missing_exit_is_not_fabricated():
     factors=[(days[0],s,v) for s,v in [('A',1),('B',2),('C',3)]]
     opens={(s,d):100. for s in ('A','B','C') for d in days}
     exits={('A',days[1]):110.,('B',days[1]):120.}
-    with pytest.raises(ValueError,match='缺少指定退出价格'):
-        calculate(factors,days,opens,horizon=1,groups=2,return_label='open_vwap',entry_prices=opens,exit_prices=exits)
+    result=calculate(factors,days,opens,horizon=1,groups=2,return_label='open_vwap',entry_prices=opens,exit_prices=exits)
+    assert result['unliquidated_positions']==1
+    assert any(w['symbol']=='C' for w in result['missing_market_warnings'])
 
 
 def test_detection_records_keep_return_label(tmp_path):
@@ -889,3 +890,22 @@ def test_missing_raw_bar_suspension_with_conflict_is_disclosed():
     assert len(warnings)==1 and warnings[0]['symbol']=='A'
     assert [r['type'] for r in warnings[0]['records']]==['S','R']
     assert resolve_suspensions(records,set(),{'UNRELATED'})==(set(),[])
+
+
+@pytest.mark.parametrize('label',['open_vwap','close_close'])
+def test_unexplained_missing_quotes_lock_capital_then_resume(label):
+    from datetime import date,timedelta
+    from quantstone_factor.detection import calculate
+    days=[date(2024,1,8)+timedelta(days=i) for i in range(6)]
+    factors=[(d,s,v) for d in days[:5] for s,v in [('A',1),('B',2),('C',3),('D',4)]]
+    prices={(s,d):100.+j for d in days for j,s in enumerate('ABCD')}
+    for d in days[1:3]:
+        del prices['A',d]
+    prices['A',days[3]]=120.
+    result=calculate(factors,days,prices,horizon=1,groups=2,return_label=label,
+                     entry_prices=prices,exit_prices=prices)
+    assert result['group_curves'][2]['values'][0]==pytest.approx(1.)
+    assert result['group_curves'][3]['values'][0]==pytest.approx(1.1)
+    warnings=result['missing_market_warnings']
+    assert any(w['symbol']=='A' and w['date']==str(days[1]) for w in warnings)
+    assert result['missing_market_policy']=='assume_suspended_and_warn'

@@ -47,6 +47,7 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
     import statistics
     delistings = delistings or {}
     writeoffs = []
+    missing_warnings = {}
     positions = {day:i for i,day in enumerate(calendar)}
     first = min(positions[d] for d in sections if d in positions)
     last = max(positions[d] for d in sections if d in positions)
@@ -76,6 +77,8 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
                 price = entries.get((symbol,day))
                 if price is None or (symbol,day) in suspensions or (symbol in delistings and day >= delistings[symbol]):
                     missing += 1
+                    if price is None and (symbol,day) not in suspensions and not (symbol in delistings and day>=delistings[symbol]):
+                        missing_warnings[(symbol,day)] = dict(symbol=symbol,date=str(day),reason='缺少买入价格且无当日停牌或已退市依据，暂按停牌跳过买入')
                 else:
                     buckets[min(groups-1,index*groups//len(ordered))].append((symbol,price))
             amounts=[]
@@ -108,7 +111,11 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
                     retained.append(holding)
                 elif price is None:
                     kind = '指定退出价格' if exiting else '持仓估值价格'
-                    raise ValueError(f'{day} {symbol} 缺少{kind}，且无全天停牌记录，无法计算分组收益')
+                    missing_warnings[(symbol,day)] = dict(symbol=symbol,date=str(day),reason=f'缺少{kind}且无当日停牌或已退市依据，暂按停牌保留持仓及最近有效估值')
+                    stale += 1
+                    if position == due:
+                        delayed += 1
+                    retained.append(holding)
                 elif exiting:
                     proceeds += quantity*price
                 else:
@@ -131,6 +138,7 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
         suspension_delayed_exits=delayed,unliquidated_positions=sum(map(len,holdings)),
         suspension_policy="hold_until_tradable_with_locked_capital",
         delisting_policy="write_off_at_delisting",delisting_writeoffs=writeoffs,
+        missing_market_warnings=list(missing_warnings.values()),
         turnover_convention='cash_entry_exit_half_l1_excluding_initial',group_turnover=turnovers,
         group_turnover_mean=[statistics.fmean(t[i] for t in regular) if regular else None for i in range(groups)],
         group_turnover_annualized=[sum(t[i] for t in regular)*252/periods if regular else None for i in range(groups)])

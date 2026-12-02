@@ -238,14 +238,13 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
                       for r in basic if r.get('delist_date')}
         names = {r['ts_code']:r.get('name','') for r in basic}
         suspensions, suspension_conflicts = set(), []
-        if return_label != 'close_close':
-            from .market_overrides import resolve_suspensions
-            suspensions, suspension_conflicts = resolve_suspensions(
-                client.read('tushare.cn.stock.suspend_d', start=factor_days[0], end=required_end).to_pylist(),
-                daily_keys, {r[1] for r in factors})
+        from .market_overrides import resolve_suspensions
+        suspensions, suspension_conflicts = resolve_suspensions(
+            client.read('tushare.cn.stock.suspend_d', start=factor_days[0], end=required_end).to_pylist(),
+            daily_keys, {r[1] for r in factors})
         from .market_overrides import confirmed_suspensions
         confirmations = confirmed_suspensions(path.parent.parent, factor_days[0], required_end,
-                                             {r[1] for r in factors}) if return_label != 'close_close' else []
+                                             {r[1] for r in factors})
         suspensions.update((r['symbol'],date.fromisoformat(r['date'])) for r in confirmations)
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
                            return_label=return_label, entry_prices=maps['close' if return_label=='close_close' else 'open'],

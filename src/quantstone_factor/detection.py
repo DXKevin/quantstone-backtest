@@ -87,6 +87,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     delistings = delistings or {}
     delisted_labels = set()
     suspended_labels = set()
+    missing_warnings = {}
 
     def label_return(symbol, signal_day, end_day):
         start_day = calendar[location[signal_day]+entry_offset(return_label)]
@@ -97,8 +98,9 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         if (symbol,end_day) in suspensions:
             suspended_labels.add((symbol,signal_day))
             return None
-        if return_label != 'close_close' and first is not None and last is None:
-            raise ValueError(f'{end_day} {symbol} 缺少指定退出价格，且无全天停牌记录')
+        for day,price in [(start_day,first),(end_day,last)]:
+            if price is None and (symbol,day) not in suspensions:
+                missing_warnings[(symbol,str(day))] = dict(symbol=symbol,date=str(day),reason='收益标签价格缺失且无当日停牌或已退市依据，暂按停牌处理，标签保留缺失')
         return last/first-1 if first is not None and last is not None and first>0 and last>0 else None
 
     progress = progress or (lambda *args: None)
@@ -165,6 +167,10 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress,suspensions,delistings))
         result["delisting_missing_labels"] = len(delisted_labels)
         result["suspension_missing_labels"] = len(suspended_labels)
+        for warning in result.get('missing_market_warnings',[]):
+            missing_warnings[(warning['symbol'],warning['date'])] = warning
+        result['missing_market_warnings'] = list(missing_warnings.values())
+        result['missing_market_policy'] = 'assume_suspended_and_warn'
         return result
 
     # Equal capital at formation, fixed adjusted-share quantities until the
@@ -197,6 +203,8 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
                         holding[2] = price
                     else:
                         stale_marks += 1
+                        if (holding[0],day) not in suspensions:
+                            missing_warnings[(holding[0],str(day))] = dict(symbol=holding[0],date=str(day),reason='持仓行情缺失且无当日停牌或已退市依据，暂按停牌保留持仓及最近有效估值')
                 net_values[i] = cash[i] + sum(qty*price for _, qty, price in portfolio)
             curves.append(dict(date=str(day), values=list(net_values)))
             group_returns.append(dict(date=str(day), returns=[v/p-1 if p else None for v,p in zip(net_values, previous)]))
@@ -205,7 +213,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             buckets = [[] for _ in range(groups)]
             for index, (symbol, _) in enumerate(ordered):
                 price = prices.get((symbol, day))
-                if price is not None and math.isfinite(price) and price > 0 and not (symbol in delistings and day >= delistings[symbol]):
+                if price is not None and math.isfinite(price) and price > 0 and (symbol,day) not in suspensions and not (symbol in delistings and day >= delistings[symbol]):
                     buckets[min(groups-1, index*groups//len(ordered))].append((symbol, price))
                 else:
                     missing_entries += 1
@@ -213,15 +221,20 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             for i, bucket in enumerate(buckets):
                 equity = net_values[i]
                 before = {symbol: qty*price/equity for symbol,qty,price in holdings[i]} if equity else {}
-                after = {symbol: 1/len(bucket) for symbol,_ in bucket}
+                locked = [h for h in holdings[i] if h[1]>0 and ((h[0],day) in suspensions or prices.get((h[0],day)) is None)]
+                locked_symbols = {h[0] for h in locked}
+                bucket = [(s,p) for s,p in bucket if s not in locked_symbols]
+                budget = max(0.,equity-sum(q*p for _,q,p in locked))
+                after = {s:q*p/equity for s,q,p in locked} if equity else {}
+                after.update({s:budget/len(bucket)/equity for s,_ in bucket} if equity and bucket else {})
                 old_cash = cash[i]/equity if equity else 1.0
-                new_cash = 0.0 if bucket else 1.0
+                new_cash = (0.0 if bucket else budget/equity) if equity else 1.0
                 # One-way reallocated capital, including cash as an asset.
                 turnover_values.append((sum(abs(after.get(symbol,0)-before.get(symbol,0))
                                             for symbol in before.keys() | after.keys())
                                         + abs(new_cash-old_cash))/2)
-                holdings[i] = [[symbol, net_values[i]/len(bucket)/price, price] for symbol, price in bucket]
-                cash[i] = 0.0 if bucket else net_values[i]
+                holdings[i] = locked + [[symbol, budget/len(bucket)/price, price] for symbol, price in bucket]
+                cash[i] = 0.0 if bucket else budget
             turnovers.append(dict(date=str(day), initial=not rebalances, values=turnover_values))
             rebalances.append(str(day))
     periods = len(group_returns)
@@ -246,6 +259,6 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         group_annualized=annualized,
     )
 
-    result.update(delisting_policy='write_off_at_delisting',delisting_writeoffs=writeoffs,
+    result.update(missing_market_warnings=list(missing_warnings.values()),missing_market_policy='assume_suspended_and_warn',delisting_policy='write_off_at_delisting',delisting_writeoffs=writeoffs,
                   delisting_missing_labels=len(delisted_labels),return_label=return_label, label=LABELS[return_label], label_version=1)
     return result
