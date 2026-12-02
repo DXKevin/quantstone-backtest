@@ -376,3 +376,8 @@
 #factor-detection .layering-heading #detection-metrics>div,#factor-detection #layering-metrics>span{display:inline-flex;align-items:baseline;gap:5px;padding:0;border:0;line-height:20px;font-size:12px;white-space:nowrap;color:#718097}
 #factor-detection .layering-heading #detection-metrics strong,#factor-detection #layering-metrics strong{display:inline;margin:0;font-size:13px;line-height:20px;font-weight:600;color:#263346}
 #factor-detection #layering-open{box-sizing:border-box;min-height:0;height:24px;line-height:20px;padding:1px 8px;display:inline-flex;align-items:center}
+
+.warning-details {margin:8px 0;}
+.warning-pagination {display:flex;align-items:center;gap:10px;margin:10px 0;}
+.warning-pagination button {font:inherit;padding:3px 10px;}
+.warning-page-rows {max-height:50vh;overflow:auto;overscroll-behavior:contain;line-height:1.8;overflow-wrap:anywhere;}
