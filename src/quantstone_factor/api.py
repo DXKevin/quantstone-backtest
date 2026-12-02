@@ -230,21 +230,19 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         progress('读取日线与复权因子')
         daily = client.read('tushare.cn.stock.daily', start=factor_days[0], end=required_end)
         adjustment = client.read('tushare.cn.stock.adj_factor', start=factor_days[0], end=required_end)
-        maps = price_maps(daily.to_pylist(), adjustment.to_pylist())
+        daily_rows = daily.to_pylist()
+        daily_keys = {(r['ts_code'],r['trade_date']) for r in daily_rows}
+        maps = price_maps(daily_rows, adjustment.to_pylist())
         basic = client.read('tushare.cn.stock.stock_basic').to_pylist()
         delistings = {r['ts_code']:date.fromisoformat(str(r['delist_date'])[:10])
                       for r in basic if r.get('delist_date')}
         names = {r['ts_code']:r.get('name','') for r in basic}
-        suspensions = set()
+        suspensions, suspension_conflicts = set(), []
         if return_label != 'close_close':
-            from collections import defaultdict
-            grouped = defaultdict(list)
-            for row in client.read('tushare.cn.stock.suspend_d', start=factor_days[0], end=required_end).to_pylist():
-                grouped[(row['ts_code'], row['trade_date'])].append(row)
-            suspensions = {key for key,rows in grouped.items()
-                           if any(r.get('suspend_type')=='S' for r in rows)
-                           and all(not r.get('suspend_timing') for r in rows if r.get('suspend_type')=='S')
-                           and not any(r.get('suspend_type')=='R' for r in rows)}
+            from .market_overrides import resolve_suspensions
+            suspensions, suspension_conflicts = resolve_suspensions(
+                client.read('tushare.cn.stock.suspend_d', start=factor_days[0], end=required_end).to_pylist(),
+                daily_keys, {r[1] for r in factors})
         from .market_overrides import confirmed_suspensions
         confirmations = confirmed_suspensions(path.parent.parent, factor_days[0], required_end,
                                              {r[1] for r in factors}) if return_label != 'close_close' else []
@@ -254,6 +252,7 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
                            exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'], suspensions=suspensions, delistings=delistings)
         for event in result.get('delisting_writeoffs',[]):
             event['name'] = names.get(event['symbol'],'')
+        result['suspension_conflicts'] = suspension_conflicts
         result['market_status_confirmations'] = confirmations
         result['excluded_availability'] = excluded_availability
     except ValueError as exc:

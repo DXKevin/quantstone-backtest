@@ -876,3 +876,16 @@ def test_stratification_common_sections_years_and_raw_direction():
     assert stratification([dict(date='2024-01-01',values=[None,None])],2)['monotonicity'] is None
     flat=stratification([dict(date='2024-01-01',values=[.1,.1])],2)
     assert flat['monotonicity'] is None and flat['win_ratio']==0
+
+
+def test_missing_raw_bar_suspension_with_conflict_is_disclosed():
+    from datetime import date
+    from quantstone_factor.market_overrides import resolve_suspensions
+    day=date(2020,7,8)
+    records=[dict(ts_code=s,trade_date=day,suspend_type=t,suspend_timing='09:30-10:00')
+             for s,t in [('A','S'),('A','R'),('B','R'),('C','S'),('C','R'),('D','S')]]
+    suspended,warnings=resolve_suspensions(records,{('C',day)},{'A','B','C','D'})
+    assert suspended=={('A',day),('D',day)}
+    assert len(warnings)==1 and warnings[0]['symbol']=='A'
+    assert [r['type'] for r in warnings[0]['records']]==['S','R']
+    assert resolve_suspensions(records,set(),{'UNRELATED'})==(set(),[])
