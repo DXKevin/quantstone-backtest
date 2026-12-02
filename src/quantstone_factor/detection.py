@@ -45,6 +45,24 @@ def _return(prices, symbol, start, end):
     return last/first-1
 
 
+def stratification(rows, groups):
+    """Compare group returns on common, complete formation-date cross sections."""
+    def summary(items):
+        complete = [r['values'] for r in items if all(v is not None for v in r['values'])]
+        if not complete:
+            return dict(samples=0, excluded=len(items), monotonicity=None, adjacent_ratio=None,
+                        spread=None, win_ratio=None)
+        means = [statistics.fmean(r[i] for r in complete) for i in range(groups)]
+        spreads = [r[-1]-r[0] for r in complete]
+        return dict(samples=len(complete), excluded=len(items)-len(complete),
+                    monotonicity=_correlation(list(range(groups)), means),
+                    adjacent_ratio=sum(b>a for a,b in zip(means,means[1:]))/(groups-1),
+                    spread=statistics.fmean(spreads), win_ratio=sum(v>0 for v in spreads)/len(spreads))
+    years = sorted({r['date'][:4] for r in rows})
+    return dict(**summary(rows), convention='raw_high_minus_low_complete_sections',
+                yearly=[dict(year=y, **summary([r for r in rows if r['date'].startswith(y)])) for y in years])
+
+
 def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset(), delistings=None):
     """Calculate diagnostics from factor tuples and adjusted-close price mapping.
 
@@ -86,6 +104,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     progress = progress or (lambda *args: None)
     ic, period_means = [], [[] for _ in range(groups)]
     excluded_horizon = excluded_prices = 0
+    group_period_rows = []
     for count, day in enumerate(sorted(sections), 1):
         if count == 1 or count % 20 == 0 or count == len(sections):
             progress("计算 Rank IC", count, len(sections))
@@ -116,10 +135,12 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
                 future = label_return(symbol, day, horizon_day)
                 if future is not None:
                     buckets[min(groups-1, index*groups//len(ordered))].append(future)
+            group_period_rows.append(dict(date=str(day),values=[statistics.fmean(b) if b else None for b in buckets]))
             for i, bucket in enumerate(buckets):
                 if bucket:
                     period_means[i].append(statistics.fmean(bucket))
 
+    layering = stratification(group_period_rows, groups)
     if not ic:
         raise ValueError(f'没有可计算的未来{horizon}日 Rank IC；请扩大因子区间并确认后续行情已更新')
     values = [row['value'] for row in ic]
@@ -132,7 +153,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         cumulative.append(dict(date=row['date'], value=total))
 
     if return_label != 'close_close':
-        result = dict(horizon=horizon, groups=groups, direction=direction,
+        result = dict(stratification=layering,horizon=horizon, groups=groups, direction=direction,
             methodology_version=4, group_return_horizon=horizon,
             mean_ic=mean, ic_std=std, icir=mean/std if std else None,
             positive_ratio=sum(v>0 for v in values)/len(values), observations=len(ic),
@@ -207,6 +228,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     annualized = [value**(252/periods)-1 if periods and value >= 0 else None for value in net_values]
     regular_turnover = [row['values'] for row in turnovers if not row['initial']]
     result = dict(
+        stratification=layering,
         turnover_convention='half_l1_including_cash_excluding_initial',
         group_turnover=turnovers,
         group_turnover_mean=[statistics.fmean(row[i] for row in regular_turnover) if regular_turnover else None for i in range(groups)],

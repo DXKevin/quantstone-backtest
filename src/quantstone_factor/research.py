@@ -48,7 +48,7 @@ class Research:
     @staticmethod
     def detection_metrics(result):
         return {key: result.get(key) for key in
-                ('mean_ic', 'icir', 'positive_ratio', 'direction', 'observations')}
+                ('mean_ic', 'icir', 'positive_ratio', 'direction', 'observations', 'stratification')}
 
     def prepare_record_metadata(self):
         # Persist numbers once, independently of table sorting or filtering.

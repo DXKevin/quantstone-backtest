@@ -857,3 +857,22 @@ def test_market_status_confirmation_scoped_and_auditable(tmp_path):
     assert confirmed_suspensions(tmp_path,start,end,{'603056.SH'})==[row]
     assert confirmed_suspensions(tmp_path,start,end,{'OTHER'})==[]
     assert confirmed_suspensions(tmp_path,date(2026,1,13),end,{'603056.SH'})==[]
+
+
+def test_stratification_common_sections_years_and_raw_direction():
+    from quantstone_factor.detection import stratification
+    rows=[dict(date='2024-01-02',values=[.01,.02,.03]),
+          dict(date='2024-01-03',values=[None,.8,.9]),
+          dict(date='2025-01-02',values=[.03,.02,.01])]
+    r=stratification(rows,3)
+    assert r['samples']==2 and r['excluded']==1
+    assert r['spread']==pytest.approx(0)
+    assert r['win_ratio']==.5
+    assert r['yearly'][0]['monotonicity']==pytest.approx(1)
+    assert r['yearly'][0]['adjacent_ratio']==1
+    assert r['yearly'][1]['monotonicity']==pytest.approx(-1)
+    assert r['yearly'][1]['adjacent_ratio']==0
+    assert r['yearly'][1]['spread']==pytest.approx(-.02)
+    assert stratification([dict(date='2024-01-01',values=[None,None])],2)['monotonicity'] is None
+    flat=stratification([dict(date='2024-01-01',values=[.1,.1])],2)
+    assert flat['monotonicity'] is None and flat['win_ratio']==0
