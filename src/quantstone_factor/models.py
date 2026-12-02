@@ -73,7 +73,7 @@ class TradingSchedule(BaseModel):
     @classmethod
     def trading_time(cls, value, info):
         from datetime import time
-        if value == 'vwap' and info.field_name == 'exit_time':
+        if value == 'vwap':
             return value
         try:
             parsed = time.fromisoformat(value)
@@ -87,7 +87,7 @@ class TradingSchedule(BaseModel):
 
     @property
     def exit_before_entry(self):
-        return self.exit_time != 'vwap' and self.exit_time < self.entry_time
+        return self.entry_time != 'vwap' and self.exit_time != 'vwap' and self.exit_time < self.entry_time
 
     @property
     def capital_batches(self):

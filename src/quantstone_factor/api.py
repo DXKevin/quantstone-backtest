@@ -244,7 +244,7 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
                 stamp = datetime.fromisoformat(available)
                 if stamp.utcoffset() is None:
                     raise ValueError('因子可用时间必须包含时区')
-                allowed = stamp <= datetime.combine(calendar[position+offset],time.fromisoformat(schedule.entry_time),ZoneInfo('Asia/Shanghai'))
+                allowed = stamp <= datetime.combine(calendar[position+offset],time.fromisoformat('09:30' if schedule.entry_time=='vwap' else schedule.entry_time),ZoneInfo('Asia/Shanghai'))
             else:
                 allowed = eligible(available, calendar[position+offset], return_label)
             if allowed:

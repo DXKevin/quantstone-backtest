@@ -115,3 +115,19 @@ def test_defaults_api_preserves_code_and_validates_times(tmp_path):
         assert saved.json()['code']=='def compute(c): pass'
         assert saved.json()['default_detection_schedule']['entry_time']=='14:50'
         assert client.get('/api/factors/'+factor['id']).json()['default_detection_schedule']['exit_time']=='10:00'
+
+
+def test_vwap_entry_uses_daily_price_and_cannot_reuse_close_sale_cash():
+    from quantstone_factor.schedule_data import execution_prices
+    day=date(2026,1,5)
+    schedule=TradingSchedule(entry_time='vwap',exit_time='15:00',holding_days=10,signal_every=10)
+    assert schedule.capital_batches==2
+    assert not schedule.exit_before_entry
+    class Client:
+        def read(self,*a,**kw):raise AssertionError('Standard prices need no minute request')
+    daily=[dict(ts_code='A',trade_date=day,open=10,close=14,vol=10,amount=13)]
+    adj=[dict(ts_code='A',trade_date=day,adj_factor=2)]
+    entries,exits,_,_=execution_prices(Client(),daily,adj,[],schedule,day,day,{'A'},lambda *a:None)
+    assert entries['A',day]==26
+    assert exits['A',day]==28
+    assert TradingSchedule(entry_time='15:00',exit_time='09:30',holding_days=10,signal_every=10).capital_batches==1
