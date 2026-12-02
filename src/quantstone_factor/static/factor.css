@@ -350,3 +350,5 @@
 @media(max-width:700px){#snapshot-dialog{width:calc(100vw - 16px);height:calc(100dvh - 16px);max-height:none}.snapshot-workspace{grid-template-columns:145px minmax(0,1fr)}.snapshot-header{padding:8px;gap:8px;flex-wrap:wrap}.snapshot-actions{gap:4px}.snapshot-heading strong{font-size:14px}#snapshot-dialog .snapshot-actions button,#snapshot-dialog .snapshot-actions a{padding:0 8px;font-size:12px}}
 
 .factor-result-actions{display:flex;align-items:center;gap:8px;margin-left:auto}.factor-page #factor-result .result-titlebar .factor-result-actions .secondary{margin-left:0}
+
+.factor-page #factor-result .result-titlebar .factor-result-actions .secondary{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid #d7dee9;border-radius:4px;background:#fff;color:#3569db;font-size:13px;font-weight:400;line-height:1;white-space:nowrap;text-decoration:none}
