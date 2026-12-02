@@ -231,6 +231,10 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         daily = client.read('tushare.cn.stock.daily', start=factor_days[0], end=required_end)
         adjustment = client.read('tushare.cn.stock.adj_factor', start=factor_days[0], end=required_end)
         maps = price_maps(daily.to_pylist(), adjustment.to_pylist())
+        basic = client.read('tushare.cn.stock.stock_basic').to_pylist()
+        delistings = {r['ts_code']:date.fromisoformat(str(r['delist_date'])[:10])
+                      for r in basic if r.get('delist_date')}
+        names = {r['ts_code']:r.get('name','') for r in basic}
         suspensions = set()
         if return_label != 'close_close':
             from collections import defaultdict
@@ -243,7 +247,9 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
                            and not any(r.get('suspend_type')=='R' for r in rows)}
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
                            return_label=return_label, entry_prices=maps['close' if return_label=='close_close' else 'open'],
-                           exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'], suspensions=suspensions)
+                           exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'], suspensions=suspensions, delistings=delistings)
+        for event in result.get('delisting_writeoffs',[]):
+            event['name'] = names.get(event['symbol'],'')
         result['excluded_availability'] = excluded_availability
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

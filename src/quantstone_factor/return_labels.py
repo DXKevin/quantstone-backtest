@@ -42,9 +42,11 @@ def price_maps(daily, adjustments):
     return maps
 
 
-def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups, label, progress, suspensions=frozenset()):
+def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups, label, progress, suspensions=frozenset(), delistings=None):
     """Non-overlapping, fixed-share cohorts. Never recycle exit-day VWAP at open."""
     import statistics
+    delistings = delistings or {}
+    writeoffs = []
     positions = {day:i for i,day in enumerate(calendar)}
     first = min(positions[d] for d in sections if d in positions)
     last = max(positions[d] for d in sections if d in positions)
@@ -72,7 +74,7 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
             buckets = [[] for _ in range(groups)]
             for index,(symbol,_) in enumerate(ordered):
                 price = entries.get((symbol,day))
-                if price is None or (symbol,day) in suspensions:
+                if price is None or (symbol,day) in suspensions or (symbol in delistings and day >= delistings[symbol]):
                     missing += 1
                 else:
                     buckets[min(groups-1,index*groups//len(ordered))].append((symbol,price))
@@ -97,7 +99,9 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
                 exiting = position >= due
                 suspended = (symbol,day) in suspensions
                 price = (exits if exiting else prices).get((symbol,day))
-                if suspended:
+                if symbol in delistings and day >= delistings[symbol]:
+                    writeoffs.append(dict(date=str(day),symbol=symbol,group=i+1,loss_nav=quantity*mark))
+                elif suspended:
                     stale += 1
                     if position == due:
                         delayed += 1
@@ -122,10 +126,11 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
     regular=[t['values'] for t in turnovers if not t['initial']]
     return dict(group_curves=curves,group_returns=returns,rebalance_dates=rebalances,
         portfolio_schedule='non_overlapping_fixed_shares',rebalance_interval=stride,
-        group_annualized=[v**(252/periods)-1 if v>0 else None for v in equity],
+        group_annualized=[v**(252/periods)-1 if v>=0 else None for v in equity],
         valuation_missing_samples=stale,entry_missing_samples=missing,
         suspension_delayed_exits=delayed,unliquidated_positions=sum(map(len,holdings)),
         suspension_policy="hold_until_tradable_with_locked_capital",
+        delisting_policy="write_off_at_delisting",delisting_writeoffs=writeoffs,
         turnover_convention='cash_entry_exit_half_l1_excluding_initial',group_turnover=turnovers,
         group_turnover_mean=[statistics.fmean(t[i] for t in regular) if regular else None for i in range(groups)],
         group_turnover_annualized=[sum(t[i] for t in regular)*252/periods if regular else None for i in range(groups)])

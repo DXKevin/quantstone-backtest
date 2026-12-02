@@ -45,7 +45,7 @@ def _return(prices, symbol, start, end):
     return last/first-1
 
 
-def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset()):
+def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset(), delistings=None):
     """Calculate diagnostics from factor tuples and adjusted-close price mapping.
 
     factors: iterable of (day, symbol, value), with at most one selected observation
@@ -66,11 +66,16 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         if value is not None and math.isfinite(float(value)):
             sections[_day(day)].append((str(symbol), float(value)))
 
+    delistings = delistings or {}
+    delisted_labels = set()
     suspended_labels = set()
 
     def label_return(symbol, signal_day, end_day):
         start_day = calendar[location[signal_day]+entry_offset(return_label)]
         first, last = entry_prices.get((symbol,start_day)), exit_prices.get((symbol,end_day))
+        if symbol in delistings and end_day >= delistings[symbol]:
+            delisted_labels.add((symbol,signal_day))
+            return None
         if (symbol,end_day) in suspensions:
             suspended_labels.add((symbol,signal_day))
             return None
@@ -136,7 +141,8 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
             group_mean_observations=[len(v) for v in period_means],
             return_label=return_label, label=LABELS[return_label], label_version=1)
-        result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress,suspensions))
+        result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress,suspensions,delistings))
+        result["delisting_missing_labels"] = len(delisted_labels)
         result["suspension_missing_labels"] = len(suspended_labels)
         return result
 
@@ -152,6 +158,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     curves = [dict(date=str(calendar[first]), values=list(net_values))]
     group_returns, rebalances, turnovers = [], [], []
     stale_marks = missing_entries = 0
+    writeoffs = []
     for position in range(first, end+1):
         if position == first or (position-first) % 20 == 0 or position == end:
             progress("计算分组组合", position-first+1, end-first+1)
@@ -161,7 +168,11 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             for i, portfolio in enumerate(holdings):
                 for holding in portfolio:
                     price = prices.get((holding[0], day))
-                    if price is not None and math.isfinite(price) and price > 0:
+                    if holding[0] in delistings and day >= delistings[holding[0]]:
+                        if holding[1] > 0:
+                            writeoffs.append(dict(date=str(day),symbol=holding[0],group=i+1,loss_nav=holding[1]*holding[2]))
+                        holding[1] = holding[2] = 0.
+                    elif price is not None and math.isfinite(price) and price > 0:
                         holding[2] = price
                     else:
                         stale_marks += 1
@@ -173,7 +184,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             buckets = [[] for _ in range(groups)]
             for index, (symbol, _) in enumerate(ordered):
                 price = prices.get((symbol, day))
-                if price is not None and math.isfinite(price) and price > 0:
+                if price is not None and math.isfinite(price) and price > 0 and not (symbol in delistings and day >= delistings[symbol]):
                     buckets[min(groups-1, index*groups//len(ordered))].append((symbol, price))
                 else:
                     missing_entries += 1
@@ -193,7 +204,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             turnovers.append(dict(date=str(day), initial=not rebalances, values=turnover_values))
             rebalances.append(str(day))
     periods = len(group_returns)
-    annualized = [value**(252/periods)-1 if periods and value > 0 else None for value in net_values]
+    annualized = [value**(252/periods)-1 if periods and value >= 0 else None for value in net_values]
     regular_turnover = [row['values'] for row in turnovers if not row['initial']]
     result = dict(
         turnover_convention='half_l1_including_cash_excluding_initial',
@@ -213,5 +224,6 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         group_annualized=annualized,
     )
 
-    result.update(return_label=return_label, label=LABELS[return_label], label_version=1)
+    result.update(delisting_policy='write_off_at_delisting',delisting_writeoffs=writeoffs,
+                  delisting_missing_labels=len(delisted_labels),return_label=return_label, label=LABELS[return_label], label_version=1)
     return result

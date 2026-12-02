@@ -813,3 +813,34 @@ def test_suspension_label_is_missing_not_resume_return():
     assert result['ic'][0]['samples']==2
     assert result['group_mean_returns']==pytest.approx([.1,.2])
     assert result['unliquidated_positions']==1
+
+
+@pytest.mark.parametrize('label',['open_vwap','close_close'])
+def test_delisting_writeoff_is_dated_disclosed_and_not_a_sale(label):
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    days=[date(2024,4,17)+timedelta(days=i) for i in range(4)]
+    factors=[(d,s,v) for d in days[:3] for s,v in [('A',1),('B',2),('C',3),('D',4)]]
+    prices={(s,d):100.+i*(j+1) for i,d in enumerate(days) for j,s in enumerate('ABCD')}
+    result=calculate(factors,days,prices,horizon=1,groups=2,return_label=label,
+                     entry_prices=prices,exit_prices=prices,delistings={'A':days[1]})
+    events=result['delisting_writeoffs']
+    assert len(events)==1
+    assert events[0]==dict(date=str(days[1]),symbol='A',group=1,loss_nav=.5)
+    assert result['delisting_missing_labels']==3
+    assert result['group_curves'][1]['values'][0]==pytest.approx(.51)
+    assert result['ic'][0]['samples']==3
+    assert result['group_curves'][-1]['values'][0]<.6
+
+
+def test_delisting_zero_equity_and_suspension_precedence():
+    from datetime import date,timedelta
+    from quantstone_factor.return_labels import open_portfolios
+    days=[date(2024,4,17)+timedelta(days=i) for i in range(2)]
+    prices={(s,d):100. for s in 'AB' for d in days}
+    r=open_portfolios({days[0]:[('A',1),('B',2)]},days,prices,prices,prices,1,2,'open_vwap',
+                      lambda *a:None,{('A',days[1])},{'A':days[1]})
+    assert r['group_curves'][-1]['values']==[0.,1.]
+    assert r['group_annualized'][0]==-1.
+    assert r['unliquidated_positions']==0
+    assert r['group_turnover'][-1]['values'][0]==0.
