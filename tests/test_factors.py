@@ -706,7 +706,7 @@ def test_open_vwap_labels_and_nonoverlapping_capital():
     assert result['group_mean_returns']==pytest.approx([.1,.2])
     assert result['group_curves'][-1]['values']==pytest.approx([1.21,1.44])
     assert result['rebalance_dates']==[str(days[0]),str(days[2])]
-    assert result['methodology_version']==3
+    assert result['methodology_version']==4
     assert len(result['group_returns'])==4
     assert result['group_turnover_annualized'][0]==pytest.approx(3*252/4)
     assert result['group_curves'][0]['values']==[1.,1.]
@@ -765,3 +765,51 @@ def test_detection_records_keep_return_label(tmp_path):
             DetectionInput(return_label='unknown')
     finally:
         manager.close()
+
+
+def test_suspended_exit_locks_cash_until_resume():
+    from datetime import date, timedelta
+    from quantstone_factor.return_labels import open_portfolios
+    days=[date(2024,1,8)+timedelta(days=i) for i in range(6)]
+    sections={d:[('A',1),('B',2)] for d in days[:5]}
+    prices={(s,d):100. for s in ('A','B') for d in days}
+    exits=dict(prices)
+    for d in days[1:3]:
+        exits.pop(('A',d))
+        prices.pop(('A',d))
+    exits['A',days[3]]=120.
+    result=open_portfolios(sections,days,prices,prices,exits,1,2,'open_vwap',lambda *a:None,
+                           {('A',d) for d in days[1:3]})
+    assert result['suspension_delayed_exits']==1
+    assert result['group_curves'][2]['values'][0]==1.
+    assert result['group_curves'][3]['values'][0]==pytest.approx(1.2)
+    assert result['group_curves'][-1]['values'][0]==pytest.approx(1.2)
+    assert result['group_turnover'][2]['values'][0]==0. # no settled cash on second entry
+    assert result['unliquidated_positions']==0
+
+
+def test_suspended_exit_at_end_remains_in_nav():
+    from datetime import date, timedelta
+    from quantstone_factor.return_labels import open_portfolios
+    days=[date(2024,1,8)+timedelta(days=i) for i in range(2)]
+    prices={(s,d):100. for s in ('A','B') for d in days}
+    exits={('B',days[1]):110.}
+    result=open_portfolios({days[0]:[('A',1),('B',2)]},days,prices,prices,exits,1,2,
+                           'open_vwap',lambda *a:None,{('A',days[1])})
+    assert result['unliquidated_positions']==1
+    assert result['group_curves'][-1]['values']==pytest.approx([1.,1.1])
+
+
+def test_suspension_label_is_missing_not_resume_return():
+    from datetime import date, timedelta
+    from quantstone_factor.detection import calculate
+    days=[date(2024,1,8)+timedelta(days=i) for i in range(3)]
+    factors=[(days[0],s,v) for s,v in [('A',1),('B',2),('C',3)]]
+    prices={(s,d):100. for s in ('A','B','C') for d in days}
+    exits={('B',days[1]):110.,('C',days[1]):120.,('A',days[2]):300.}
+    result=calculate(factors,days,prices,horizon=1,groups=2,return_label='open_vwap',
+                     entry_prices=prices,exit_prices=exits,suspensions={('A',days[1])})
+    assert result['suspension_missing_labels']==1
+    assert result['ic'][0]['samples']==2
+    assert result['group_mean_returns']==pytest.approx([.1,.2])
+    assert result['unliquidated_positions']==1

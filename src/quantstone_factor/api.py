@@ -231,9 +231,19 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         daily = client.read('tushare.cn.stock.daily', start=factor_days[0], end=required_end)
         adjustment = client.read('tushare.cn.stock.adj_factor', start=factor_days[0], end=required_end)
         maps = price_maps(daily.to_pylist(), adjustment.to_pylist())
+        suspensions = set()
+        if return_label != 'close_close':
+            from collections import defaultdict
+            grouped = defaultdict(list)
+            for row in client.read('tushare.cn.stock.suspend_d', start=factor_days[0], end=required_end).to_pylist():
+                grouped[(row['ts_code'], row['trade_date'])].append(row)
+            suspensions = {key for key,rows in grouped.items()
+                           if any(r.get('suspend_type')=='S' for r in rows)
+                           and all(not r.get('suspend_timing') for r in rows if r.get('suspend_type')=='S')
+                           and not any(r.get('suspend_type')=='R' for r in rows)}
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
                            return_label=return_label, entry_prices=maps['close' if return_label=='close_close' else 'open'],
-                           exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'])
+                           exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'], suspensions=suspensions)
         result['excluded_availability'] = excluded_availability
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

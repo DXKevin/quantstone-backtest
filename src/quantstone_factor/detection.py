@@ -45,7 +45,7 @@ def _return(prices, symbol, start, end):
     return last/first-1
 
 
-def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None):
+def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset()):
     """Calculate diagnostics from factor tuples and adjusted-close price mapping.
 
     factors: iterable of (day, symbol, value), with at most one selected observation
@@ -66,9 +66,16 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         if value is not None and math.isfinite(float(value)):
             sections[_day(day)].append((str(symbol), float(value)))
 
+    suspended_labels = set()
+
     def label_return(symbol, signal_day, end_day):
         start_day = calendar[location[signal_day]+entry_offset(return_label)]
         first, last = entry_prices.get((symbol,start_day)), exit_prices.get((symbol,end_day))
+        if (symbol,end_day) in suspensions:
+            suspended_labels.add((symbol,signal_day))
+            return None
+        if return_label != 'close_close' and first is not None and last is None:
+            raise ValueError(f'{end_day} {symbol} 缺少指定退出价格，且无全天停牌记录')
         return last/first-1 if first is not None and last is not None and first>0 and last>0 else None
 
     progress = progress or (lambda *args: None)
@@ -121,7 +128,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
 
     if return_label != 'close_close':
         result = dict(horizon=horizon, groups=groups, direction=direction,
-            methodology_version=3, group_return_horizon=horizon,
+            methodology_version=4, group_return_horizon=horizon,
             mean_ic=mean, ic_std=std, icir=mean/std if std else None,
             positive_ratio=sum(v>0 for v in values)/len(values), observations=len(ic),
             excluded_horizon=excluded_horizon, excluded_prices=excluded_prices,
@@ -129,7 +136,8 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
             group_mean_observations=[len(v) for v in period_means],
             return_label=return_label, label=LABELS[return_label], label_version=1)
-        result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress))
+        result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress,suspensions))
+        result["suspension_missing_labels"] = len(suspended_labels)
         return result
 
     # Equal capital at formation, fixed adjusted-share quantities until the

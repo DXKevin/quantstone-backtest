@@ -42,7 +42,7 @@ def price_maps(daily, adjustments):
     return maps
 
 
-def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups, label, progress):
+def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups, label, progress, suspensions=frozenset()):
     """Non-overlapping, fixed-share cohorts. Never recycle exit-day VWAP at open."""
     import statistics
     positions = {day:i for i,day in enumerate(calendar)}
@@ -58,7 +58,7 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
     cash = list(equity)
     holdings = [[] for _ in range(groups)]
     curves, returns, turnovers, rebalances = [], [], [], []
-    missing = stale = 0
+    missing = stale = delayed = 0
     entry_schedule = {i+offset:i for i in formations}
     exit_schedule = {i+horizon for i in formations}
     for position in range(start,end+1):
@@ -72,33 +72,49 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
             buckets = [[] for _ in range(groups)]
             for index,(symbol,_) in enumerate(ordered):
                 price = entries.get((symbol,day))
-                if price is None:
+                if price is None or (symbol,day) in suspensions:
                     missing += 1
                 else:
                     buckets[min(groups-1,index*groups//len(ordered))].append((symbol,price))
             amounts=[]
             for i,bucket in enumerate(buckets):
-                holdings[i]=[[s,equity[i]/len(bucket)/p,p] for s,p in bucket]
-                cash[i]=0. if bucket else equity[i]
-                amounts.append(1. if bucket else 0.)
+                # Suspended positions remain funded; only settled cash can be invested.
+                locked = {h[0] for h in holdings[i]}
+                bucket = [(s,p) for s,p in bucket if s not in locked]
+                budget = cash[i]
+                holdings[i].extend([s,budget/len(bucket)/p,p,entry_schedule[position]+horizon]
+                                   for s,p in bucket if budget>0)
+                cash[i]=0. if bucket and budget>0 else budget
+                amounts.append(budget/equity[i] if bucket and equity[i]>0 else 0.)
             turnovers.append(dict(date=str(day),initial=not rebalances,values=amounts))
             rebalances.append(str(day))
-        exit_day = position in exit_schedule
         sold=[]
         for i,portfolio in enumerate(holdings):
-            sold.append(1. if portfolio else 0.)
+            retained=[]
+            proceeds=0.
             for holding in portfolio:
-                price = (exits if exit_day else prices).get((holding[0],day))
-                if price is None:
-                    if exit_day:
-                        raise ValueError(f'{day} {holding[0]} 缺少指定退出价格，无法计算分组收益')
+                symbol,quantity,mark,due = holding
+                exiting = position >= due
+                suspended = (symbol,day) in suspensions
+                price = (exits if exiting else prices).get((symbol,day))
+                if suspended:
                     stale += 1
+                    if position == due:
+                        delayed += 1
+                    retained.append(holding)
+                elif price is None:
+                    kind = '指定退出价格' if exiting else '持仓估值价格'
+                    raise ValueError(f'{day} {symbol} 缺少{kind}，且无全天停牌记录，无法计算分组收益')
+                elif exiting:
+                    proceeds += quantity*price
                 else:
                     holding[2] = price
-            equity[i]=cash[i]+sum(q*p for _,q,p in portfolio)
-            if exit_day:
-                cash[i]=equity[i];holdings[i]=[]
-        if exit_day:
+                    retained.append(holding)
+            cash[i] += proceeds
+            holdings[i] = retained
+            equity[i]=cash[i]+sum(h[1]*h[2] for h in retained)
+            sold.append(proceeds/equity[i] if equity[i]>0 else 0.)
+        if position in exit_schedule or any(sold):
             turnovers.append(dict(date=str(day),initial=False,values=sold))
         curves.append(dict(date=str(day),values=list(equity)))
         returns.append(dict(date=str(day),returns=[v/p-1 if p else None for v,p in zip(equity,previous)]))
@@ -108,6 +124,8 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
         portfolio_schedule='non_overlapping_fixed_shares',rebalance_interval=stride,
         group_annualized=[v**(252/periods)-1 if v>0 else None for v in equity],
         valuation_missing_samples=stale,entry_missing_samples=missing,
+        suspension_delayed_exits=delayed,unliquidated_positions=sum(map(len,holdings)),
+        suspension_policy="hold_until_tradable_with_locked_capital",
         turnover_convention='cash_entry_exit_half_l1_excluding_initial',group_turnover=turnovers,
         group_turnover_mean=[statistics.fmean(t[i] for t in regular) if regular else None for i in range(groups)],
         group_turnover_annualized=[sum(t[i] for t in regular)*252/periods if regular else None for i in range(groups)])
