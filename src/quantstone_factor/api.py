@@ -233,6 +233,10 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         daily_rows = daily.to_pylist()
         daily_keys = {(r['ts_code'],r['trade_date']) for r in daily_rows}
         maps = price_maps(daily_rows, adjustment.to_pylist())
+        from .return_labels import trading_constraints
+        progress('读取涨跌停价格')
+        limits = client.read('tushare.cn.stock.stk_limit', start=factor_days[0], end=required_end).to_pylist()
+        buy_blocks, sell_blocks = trading_constraints(daily_rows, limits, return_label)
         basic = client.read('tushare.cn.stock.stock_basic').to_pylist()
         delistings = {r['ts_code']:date.fromisoformat(str(r['delist_date'])[:10])
                       for r in basic if r.get('delist_date')}
@@ -248,7 +252,12 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         suspensions.update((r['symbol'],date.fromisoformat(r['date'])) for r in confirmations)
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
                            return_label=return_label, entry_prices=maps['close' if return_label=='close_close' else 'open'],
-                           exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'], suspensions=suspensions, delistings=delistings)
+                           exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'], suspensions=suspensions, delistings=delistings, buy_blocks=buy_blocks, sell_blocks=sell_blocks)
+        limit_keys = {(r['ts_code'],r['trade_date']) for r in limits
+                      if r.get('up_limit') is not None and r.get('down_limit') is not None}
+        symbols = {r[1] for r in factors}
+        result['price_limit_warnings'] = [dict(symbol=s,date=str(d),reason='涨跌停价记录不完整，本日未应用对应涨跌停成交限制')
+                                          for s,d in sorted(daily_keys-limit_keys) if s in symbols]
         for event in result.get('delisting_writeoffs',[]):
             event['name'] = names.get(event['symbol'],'')
         result['suspension_conflicts'] = suspension_conflicts

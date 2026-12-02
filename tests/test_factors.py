@@ -909,3 +909,48 @@ def test_unexplained_missing_quotes_lock_capital_then_resume(label):
     warnings=result['missing_market_warnings']
     assert any(w['symbol']=='A' and w['date']==str(days[1]) for w in warnings)
     assert result['missing_market_policy']=='assume_suspended_and_warn'
+
+
+def test_limit_constraints_use_execution_time_and_raw_prices():
+    from datetime import date
+    from quantstone_factor.return_labels import trading_constraints
+    day=date(2026,1,5)
+    rows=[dict(ts_code='A',trade_date=day,open=11,high=11,close=10),
+          dict(ts_code='B',trade_date=day,open=9,high=10,close=9),
+          dict(ts_code='C',trade_date=day,open=9,high=9,close=9)]
+    limits=[dict(ts_code=s,trade_date=day,up_limit=11,down_limit=9) for s in 'ABC']
+    buys,sells=trading_constraints(rows,limits,'open_vwap')
+    assert set(buys)=={('A',day)}  # Open limit-up blocked even if it later opens.
+    assert set(sells)=={('C',day)}  # Intraday recovery allows VWAP exit.
+    buys,sells=trading_constraints(rows,limits,'next_open_close')
+    assert set(sells)=={('B',day),('C',day)}
+
+
+@pytest.mark.parametrize('label',['open_vwap','close_close'])
+def test_limits_leave_cash_and_preserve_ic_and_layering(label):
+    from datetime import date,timedelta
+    from quantstone_factor.detection import calculate
+    days=[date(2026,1,5)+timedelta(days=i) for i in range(3)]
+    factors=[(days[0],s,i) for i,s in enumerate('ABCD')]
+    prices={(s,d):100.+i*j*10 for i,s in enumerate('ABCD',1) for j,d in enumerate(days)}
+    args=dict(horizon=1,groups=2,return_label=label)
+    plain=calculate(factors,days,prices,**args)
+    blocked=calculate(factors,days,prices,buy_blocks={('A',days[0]):'涨停'},**args)
+    for key in ('ic','group_mean_returns','stratification'):
+        assert blocked[key]==plain[key]
+    # A's half remains cash, B's half gains 20%; no reallocation to B.
+    assert blocked['group_curves'][-1]['values'][0]==pytest.approx(1.1)
+    assert blocked['trade_constraint_events'][0]['symbol']=='A'
+
+
+def test_limit_down_delays_exit_marks_and_locks_capital():
+    from datetime import date,timedelta
+    from quantstone_factor.return_labels import open_portfolios
+    days=[date(2026,1,5)+timedelta(days=i) for i in range(4)]
+    sections={days[0]:[('A',1),('B',2)],days[2]:[('A',1),('B',2)]}
+    prices={(s,d):p for s in 'AB' for d,p in zip(days,[100.,90.,80.,85.])}
+    result=open_portfolios(sections,days,prices,prices,prices,1,2,'open_vwap',lambda *a:None,
+        sell_blocks={('A',days[1]):'跌停',('A',days[2]):'跌停'})
+    assert [r['values'][0] for r in result['group_curves']]==pytest.approx([1,.9,.8,.85])
+    assert len(result['trade_constraint_events'])==2
+    assert result['unliquidated_positions']==0

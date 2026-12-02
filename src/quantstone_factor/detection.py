@@ -63,7 +63,7 @@ def stratification(rows, groups):
                 yearly=[dict(year=y, **summary([r for r in rows if r['date'].startswith(y)])) for y in years])
 
 
-def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset(), delistings=None):
+def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset(), delistings=None, buy_blocks=None, sell_blocks=None):
     """Calculate diagnostics from factor tuples and adjusted-close price mapping.
 
     factors: iterable of (day, symbol, value), with at most one selected observation
@@ -85,6 +85,8 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             sections[_day(day)].append((str(symbol), float(value)))
 
     delistings = delistings or {}
+    buy_blocks, sell_blocks = buy_blocks or {}, sell_blocks or {}
+    trade_events = []
     delisted_labels = set()
     suspended_labels = set()
     missing_warnings = {}
@@ -164,7 +166,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
             group_mean_observations=[len(v) for v in period_means],
             return_label=return_label, label=LABELS[return_label], label_version=1)
-        result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress,suspensions,delistings))
+        result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress,suspensions,delistings,buy_blocks,sell_blocks))
         result["delisting_missing_labels"] = len(delisted_labels)
         result["suspension_missing_labels"] = len(suspended_labels)
         for warning in result.get('missing_market_warnings',[]):
@@ -211,9 +213,14 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         if position < end and (position-first)%horizon == 0 and day in sections:
             ordered = sorted(sections[day], key=lambda row: (row[1], row[0]))
             buckets = [[] for _ in range(groups)]
+            slots = [0]*groups
             for index, (symbol, _) in enumerate(ordered):
+                group = min(groups-1,index*groups//len(ordered))
+                slots[group] += 1
                 price = prices.get((symbol, day))
-                if price is not None and math.isfinite(price) and price > 0 and (symbol,day) not in suspensions and not (symbol in delistings and day >= delistings[symbol]):
+                if (symbol,day) in buy_blocks:
+                    trade_events.append(dict(date=str(day),symbol=symbol,group=group+1,side="buy",reason=buy_blocks[(symbol,day)]))
+                elif price is not None and math.isfinite(price) and price > 0 and (symbol,day) not in suspensions and not (symbol in delistings and day >= delistings[symbol]):
                     buckets[min(groups-1, index*groups//len(ordered))].append((symbol, price))
                 else:
                     missing_entries += 1
@@ -221,20 +228,24 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             for i, bucket in enumerate(buckets):
                 equity = net_values[i]
                 before = {symbol: qty*price/equity for symbol,qty,price in holdings[i]} if equity else {}
-                locked = [h for h in holdings[i] if h[1]>0 and ((h[0],day) in suspensions or prices.get((h[0],day)) is None)]
+                locked = [h for h in holdings[i] if h[1]>0 and ((h[0],day) in suspensions or (h[0],day) in sell_blocks or prices.get((h[0],day)) is None)]
+                for h in locked:
+                    if (h[0],day) in sell_blocks:
+                        trade_events.append(dict(date=str(day),symbol=h[0],group=i+1,side="sell",reason=sell_blocks[(h[0],day)]))
                 locked_symbols = {h[0] for h in locked}
                 bucket = [(s,p) for s,p in bucket if s not in locked_symbols]
                 budget = max(0.,equity-sum(q*p for _,q,p in locked))
                 after = {s:q*p/equity for s,q,p in locked} if equity else {}
-                after.update({s:budget/len(bucket)/equity for s,_ in bucket} if equity and bucket else {})
+                after.update({s:budget/slots[i]/equity for s,_ in bucket} if equity and bucket else {})
                 old_cash = cash[i]/equity if equity else 1.0
-                new_cash = (0.0 if bucket else budget/equity) if equity else 1.0
+                remaining = max(0.,budget-budget*len(bucket)/slots[i]) if slots[i] else budget
+                new_cash = remaining/equity if equity else 1.0
                 # One-way reallocated capital, including cash as an asset.
                 turnover_values.append((sum(abs(after.get(symbol,0)-before.get(symbol,0))
                                             for symbol in before.keys() | after.keys())
                                         + abs(new_cash-old_cash))/2)
-                holdings[i] = locked + [[symbol, budget/len(bucket)/price, price] for symbol, price in bucket]
-                cash[i] = 0.0 if bucket else budget
+                holdings[i] = locked + [[symbol, budget/slots[i]/price, price] for symbol, price in bucket]
+                cash[i] = remaining
             turnovers.append(dict(date=str(day), initial=not rebalances, values=turnover_values))
             rebalances.append(str(day))
     periods = len(group_returns)
@@ -259,6 +270,6 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         group_annualized=annualized,
     )
 
-    result.update(missing_market_warnings=list(missing_warnings.values()),missing_market_policy='assume_suspended_and_warn',delisting_policy='write_off_at_delisting',delisting_writeoffs=writeoffs,
+    result.update(trade_constraint_events=trade_events,trading_constraint_policy="price_limits_cash_reserved_v1",missing_market_warnings=list(missing_warnings.values()),missing_market_policy='assume_suspended_and_warn',delisting_policy='write_off_at_delisting',delisting_writeoffs=writeoffs,
                   delisting_missing_labels=len(delisted_labels),return_label=return_label, label=LABELS[return_label], label_version=1)
     return result

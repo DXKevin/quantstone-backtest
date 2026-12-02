@@ -42,10 +42,33 @@ def price_maps(daily, adjustments):
     return maps
 
 
-def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups, label, progress, suspensions=frozenset(), delistings=None):
+def trading_constraints(daily, limits, label):
+    """Compare raw prices with raw limits; never use future highs for open buys."""
+    from decimal import Decimal
+    lookup = {(r['ts_code'], r['trade_date']): r for r in limits}
+    buy, sell = {}, {}
+    for row in daily:
+        key = row['ts_code'], row['trade_date']
+        limit = lookup.get(key, {})
+        def at(field, bound, upper):
+            value, threshold = row.get(field), limit.get(bound)
+            if value is None or threshold is None:
+                return False
+            value, threshold = Decimal(str(value)), Decimal(str(threshold))
+            return value.is_finite() and threshold.is_finite() and threshold > 0 and (value >= threshold if upper else value <= threshold)
+        if at('close' if label == 'close_close' else 'open', 'up_limit', True):
+            buy[key] = '买入时点涨停，跳过买入并保留现金'
+        if at('high' if label == 'open_vwap' else 'close', 'down_limit', False):
+            sell[key] = '全天跌停，延期卖出' if label == 'open_vwap' else '收盘跌停，延期卖出'
+    return buy, sell
+
+
+def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups, label, progress, suspensions=frozenset(), delistings=None, buy_blocks=None, sell_blocks=None):
     """Non-overlapping, fixed-share cohorts. Never recycle exit-day VWAP at open."""
     import statistics
     delistings = delistings or {}
+    buy_blocks, sell_blocks = buy_blocks or {}, sell_blocks or {}
+    trade_events = []
     writeoffs = []
     missing_warnings = {}
     positions = {day:i for i,day in enumerate(calendar)}
@@ -73,24 +96,30 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
             signal_day = calendar[entry_schedule[position]]
             ordered = sorted(sections[signal_day],key=lambda r:(r[1],r[0]))
             buckets = [[] for _ in range(groups)]
+            slots = [0]*groups
             for index,(symbol,_) in enumerate(ordered):
+                group = min(groups-1,index*groups//len(ordered))
+                slots[group] += 1
                 price = entries.get((symbol,day))
                 if price is None or (symbol,day) in suspensions or (symbol in delistings and day >= delistings[symbol]):
                     missing += 1
                     if price is None and (symbol,day) not in suspensions and not (symbol in delistings and day>=delistings[symbol]):
                         missing_warnings[(symbol,day)] = dict(symbol=symbol,date=str(day),reason='缺少买入价格且无当日停牌或已退市依据，暂按停牌跳过买入')
+                elif (symbol,day) in buy_blocks:
+                    trade_events.append(dict(date=str(day),symbol=symbol,group=group+1,side="buy",reason=buy_blocks[(symbol,day)]))
                 else:
-                    buckets[min(groups-1,index*groups//len(ordered))].append((symbol,price))
+                    buckets[group].append((symbol,price))
             amounts=[]
             for i,bucket in enumerate(buckets):
                 # Suspended positions remain funded; only settled cash can be invested.
                 locked = {h[0] for h in holdings[i]}
                 bucket = [(s,p) for s,p in bucket if s not in locked]
                 budget = cash[i]
-                holdings[i].extend([s,budget/len(bucket)/p,p,entry_schedule[position]+horizon]
+                holdings[i].extend([s,budget/slots[i]/p,p,entry_schedule[position]+horizon]
                                    for s,p in bucket if budget>0)
-                cash[i]=0. if bucket and budget>0 else budget
-                amounts.append(budget/equity[i] if bucket and equity[i]>0 else 0.)
+                invested = budget*len(bucket)/slots[i] if slots[i] else 0.
+                cash[i] = max(0.,budget-invested)
+                amounts.append(invested/equity[i] if equity[i]>0 else 0.)
             turnovers.append(dict(date=str(day),initial=not rebalances,values=amounts))
             rebalances.append(str(day))
         sold=[]
@@ -116,6 +145,10 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
                     if position == due:
                         delayed += 1
                     retained.append(holding)
+                elif exiting and (symbol,day) in sell_blocks:
+                    trade_events.append(dict(date=str(day),symbol=symbol,group=i+1,side="sell",reason=sell_blocks[(symbol,day)]))
+                    holding[2] = prices.get((symbol,day),mark)
+                    retained.append(holding)
                 elif exiting:
                     proceeds += quantity*price
                 else:
@@ -131,7 +164,7 @@ def open_portfolios(sections, calendar, prices, entries, exits, horizon, groups,
         returns.append(dict(date=str(day),returns=[v/p-1 if p else None for v,p in zip(equity,previous)]))
     periods=len(returns)
     regular=[t['values'] for t in turnovers if not t['initial']]
-    return dict(group_curves=curves,group_returns=returns,rebalance_dates=rebalances,
+    return dict(trade_constraint_events=trade_events,trading_constraint_policy="price_limits_cash_reserved_v1",group_curves=curves,group_returns=returns,rebalance_dates=rebalances,
         portfolio_schedule='non_overlapping_fixed_shares',rebalance_interval=stride,
         group_annualized=[v**(252/periods)-1 if v>=0 else None for v in equity],
         valuation_missing_samples=stale,entry_missing_samples=missing,
