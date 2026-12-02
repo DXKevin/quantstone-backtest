@@ -844,3 +844,16 @@ def test_delisting_zero_equity_and_suspension_precedence():
     assert r['group_annualized'][0]==-1.
     assert r['unliquidated_positions']==0
     assert r['group_turnover'][-1]['values'][0]==0.
+
+
+def test_market_status_confirmation_scoped_and_auditable(tmp_path):
+    from datetime import date
+    import json
+    from quantstone_factor.market_overrides import confirmed_suspensions
+    row=dict(symbol='603056.SH',date='2026-01-12',status='full_day_suspension',
+             reason='用户核实全天停牌',confirmed_at='2026-12-02T06:00:00+00:00')
+    (tmp_path/'market-status-overrides.json').write_text(json.dumps([row]))
+    start,end=date(2026,1,9),date(2026,1,14)
+    assert confirmed_suspensions(tmp_path,start,end,{'603056.SH'})==[row]
+    assert confirmed_suspensions(tmp_path,start,end,{'OTHER'})==[]
+    assert confirmed_suspensions(tmp_path,date(2026,1,13),end,{'603056.SH'})==[]

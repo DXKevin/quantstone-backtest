@@ -245,11 +245,16 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
                            if any(r.get('suspend_type')=='S' for r in rows)
                            and all(not r.get('suspend_timing') for r in rows if r.get('suspend_type')=='S')
                            and not any(r.get('suspend_type')=='R' for r in rows)}
+        from .market_overrides import confirmed_suspensions
+        confirmations = confirmed_suspensions(path.parent.parent, factor_days[0], required_end,
+                                             {r[1] for r in factors}) if return_label != 'close_close' else []
+        suspensions.update((r['symbol'],date.fromisoformat(r['date'])) for r in confirmations)
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
                            return_label=return_label, entry_prices=maps['close' if return_label=='close_close' else 'open'],
                            exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'], suspensions=suspensions, delistings=delistings)
         for event in result.get('delisting_writeoffs',[]):
             event['name'] = names.get(event['symbol'],'')
+        result['market_status_confirmations'] = confirmations
         result['excluded_availability'] = excluded_availability
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
