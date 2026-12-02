@@ -49,11 +49,11 @@
   <div id="detection-empty" class="detection-placeholder"><span class="record-spinner" aria-hidden="true"></span><strong id="detection-empty-title">尚未进行因子检测</strong><p id="detection-empty-detail">选择收益周期和分组数量，开始检测。</p><div id="detection-progress" class="detection-progress" role="progressbar" aria-label="因子检测处理中" hidden><span></span></div></div>
   <div id="detection-content" hidden>
     <section class="detection-card detection-ic-card">
-      <div class="chart-heading ic-heading"><h3>Rank IC</h3><div id="detection-metrics" class="section-metrics"></div></div><div class="ic-axis-legend"><span>累计 IC · 左轴</span><span>每日 IC · 右轴</span></div>
+      <div class="chart-heading ic-heading"><h3>Rank IC</h3><div class="layering-heading ic-statistics"><span class="layering-label">IC 统计</span><div id="detection-metrics" class="section-metrics"></div></div></div><div class="ic-axis-legend"><span>累计 IC · 左轴</span><span>每日 IC · 右轴</span></div>
       <div id="detection-cumulative-chart" class="detection-chart"></div>
     </section>
     <div class="detection-group-layout">
-      <section class="detection-card"><div class="chart-heading"><h3>分组累计净值</h3><div class="layering-heading"><span>周期收益分层</span><div id="layering-metrics"></div><button id="layering-open" class="secondary">分层分析</button></div></div><div id="detection-group-legend" class="chart-legend"></div><div id="detection-group-chart" class="detection-chart tall"></div></section>
+      <section class="detection-card"><div class="chart-heading"><h3>分组累计净值</h3><div class="layering-heading"><span class="layering-label">周期收益分层</span><div id="layering-metrics"></div><button id="layering-open" class="secondary">分层分析</button></div></div><div id="detection-group-legend" class="chart-legend"></div><div id="detection-group-chart" class="detection-chart tall"></div></section>
       <section class="detection-card"><div class="chart-heading"><h3 id="detection-bottom-title">分组收益</h3><select id="detection-return-mode" aria-label="分组统计指标"><option value="mean">周期平均收益</option><option value="annual">组合年化收益</option><option value="turnover">平均单次换手率</option><option value="turnover_annual">年化换手率</option></select></div><div id="detection-annual-chart" class="detection-chart tall"></div></section>
     </div>
 
