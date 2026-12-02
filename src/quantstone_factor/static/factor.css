@@ -381,3 +381,10 @@
 .warning-pagination {display:flex;align-items:center;gap:10px;margin:10px 0;}
 .warning-pagination button {font:inherit;padding:3px 10px;}
 .warning-page-rows {max-height:50vh;overflow:auto;overscroll-behavior:contain;line-height:1.8;overflow-wrap:anywhere;}
+
+#detection-timing-dialog{max-width:720px;padding:18px;color:var(--ink)}
+#detection-timing-dialog header,#detection-timing-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.timing-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}.timing-fields label{display:flex;align-items:center;gap:8px}.timing-fields input{width:100px}
+#detection-timing-dialog p{font-size:13px;line-height:1.7}#detection-timing-summary{font-size:12px;color:var(--muted)}
+#factor-detection .detection-controls [hidden],#detection-timing-dialog [hidden]{display:none!important}
+@media(max-width:600px){.timing-fields{grid-template-columns:1fr}}

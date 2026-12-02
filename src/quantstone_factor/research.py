@@ -422,6 +422,15 @@ class Research:
         return sorted((row for row in rows if row['factor_run_id'] == run_identifier),
                       key=lambda row: row['created_at'], reverse=True)
 
+    def save_detection_defaults(self, identifier, config):
+        with self.lock:
+            path = self.path(self.projects, identifier) / 'factor.json'
+            row = read(path)
+            row['default_detection_schedule'] = config.schedule.model_dump() if config.schedule else None
+            row['updated_at'] = now()
+            write(path, row)
+            return self.get(identifier)
+
     def begin_detection(self, run_identifier, config):
         with self.lock:
             run_path = self.path(self.runs, run_identifier)
@@ -432,8 +441,9 @@ class Research:
             path = self.detections / identifier
             path.mkdir()
             row = dict(id=identifier, record_number=self.next_record_number('D'), factor_run_id=run_identifier, factor_id=run['factor_id'],
-                       factor_name=run.get('name', ''), horizon=config.horizon, groups=config.groups,
-                       return_label=config.return_label, label_version=1,
+                       factor_name=run.get('name', ''), horizon=config.schedule.holding_days if config.schedule else config.horizon, groups=config.groups,
+                       return_label=config.return_label, label_version=2 if config.schedule else 1,
+                       schedule=config.schedule.model_dump() if config.schedule else None,
                        status='running', created_at=now())
             write(path / 'detection.json', row)
             return row

@@ -63,12 +63,16 @@ def stratification(rows, groups):
                 yearly=[dict(year=y, **summary([r for r in rows if r['date'].startswith(y)])) for y in years])
 
 
-def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset(), delistings=None, buy_blocks=None, sell_blocks=None):
+def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset(), delistings=None, buy_blocks=None, sell_blocks=None, schedule=None):
     """Calculate diagnostics from factor tuples and adjusted-close price mapping.
 
     factors: iterable of (day, symbol, value), with at most one selected observation
     timestamp per symbol/day. prices: (symbol, day) -> positive adjusted close.
     """
+    if schedule is not None:
+        from .models import TradingSchedule
+        schedule = TradingSchedule.model_validate(schedule)
+        horizon = schedule.entry_day + schedule.holding_days
     if return_label not in LABELS:
         raise ValueError('未知收益口径')
     entry_prices = prices if entry_prices is None else entry_prices
@@ -92,7 +96,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     missing_warnings = {}
 
     def label_return(symbol, signal_day, end_day):
-        start_day = calendar[location[signal_day]+entry_offset(return_label)]
+        start_day = calendar[location[signal_day]+(schedule.entry_day if schedule else entry_offset(return_label))]
         first, last = entry_prices.get((symbol,start_day)), exit_prices.get((symbol,end_day))
         if symbol in delistings and end_day >= delistings[symbol]:
             delisted_labels.add((symbol,signal_day))
@@ -156,7 +160,7 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         total += direction*row['value']
         cumulative.append(dict(date=row['date'], value=total))
 
-    if return_label != 'close_close':
+    if schedule is not None or return_label != 'close_close':
         result = dict(stratification=layering,horizon=horizon, groups=groups, direction=direction,
             methodology_version=4, group_return_horizon=horizon,
             mean_ic=mean, ic_std=std, icir=mean/std if std else None,
@@ -166,7 +170,11 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
             group_mean_observations=[len(v) for v in period_means],
             return_label=return_label, label=LABELS[return_label], label_version=1)
-        result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress,suspensions,delistings,buy_blocks,sell_blocks))
+        if schedule is not None:
+            from .scheduled_portfolios import scheduled_portfolios
+            result.update(scheduled_portfolios(sections,calendar,prices,entry_prices,exit_prices,groups,schedule,progress,suspensions,delistings,buy_blocks,sell_blocks))
+        else:
+            result.update(open_portfolios(sections,calendar,prices,entry_prices,exit_prices,horizon,groups,return_label,progress,suspensions,delistings,buy_blocks,sell_blocks))
         result["delisting_missing_labels"] = len(delisted_labels)
         result["suspension_missing_labels"] = len(suspended_labels)
         for warning in result.get('missing_market_warnings',[]):

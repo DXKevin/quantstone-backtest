@@ -11,7 +11,7 @@ def run(directory, source):
     config = read(directory / 'detection.json')
     def progress(stage, completed=0, total=None):
         write(directory / 'progress.json', dict(stage=stage, completed=completed, total=total))
-    result = calculate_detection(Path(source), config['horizon'], config['groups'], progress=progress, return_label=config.get('return_label', 'close_close'))
+    result = calculate_detection(Path(source), config['horizon'], config['groups'], progress=progress, return_label=config.get('return_label', 'close_close'), schedule=config.get('schedule'))
     progress('保存检测结果')
     write(directory / 'result.json', result)
 

@@ -60,6 +60,11 @@ def save(identifier: str, data: FactorInput, request: Request):
     return invoke(request.app.state.factors.save, data, identifier)
 
 
+@router.put('/api/factors/{identifier}/detection-defaults')
+def save_detection_defaults(identifier: str, data: DetectionInput, request: Request):
+    return invoke(request.app.state.factors.save_detection_defaults, identifier, data)
+
+
 @router.post('/api/factors/{identifier}/compile')
 def compile_factor(identifier: str, request: Request):
     return invoke(request.app.state.factors.compile, identifier)
@@ -188,12 +193,19 @@ def cross_section(identifier: str, request: Request, day: str = '', as_of: str =
                 total=len(rows), items=rows[(page-1)*page_size:page*page_size])
 
 
-def calculate_detection(path, horizon, groups, progress=None, return_label='close_close'):
+def calculate_detection(path, horizon, groups, progress=None, return_label='close_close', schedule=None):
     """Evaluate one immutable factor run against later adjusted-close returns."""
     try:
         from quantstone_sdk import QuantStoneClient
     except ImportError as exc:
         raise HTTPException(503, '未安装 QuantStone Data SDK，无法读取未来收益标签') from exc
+    from .models import TradingSchedule
+    from datetime import time
+    from zoneinfo import ZoneInfo
+    schedule = TradingSchedule.model_validate(schedule) if schedule else None
+    offset = schedule.entry_day if schedule else entry_offset(return_label)
+    if schedule:
+        horizon = schedule.entry_day + schedule.holding_days
     progress = progress or (lambda *args: None)
     progress('读取交易日历与因子值')
     client = QuantStoneClient(os.environ.get('QUANTSTONE_API_URL', 'http://127.0.0.1:8000/api/v1'))
@@ -216,9 +228,16 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         selected = []
         for signal, symbol, value, available in factors:
             position = positions.get(date.fromisoformat(signal))
-            if position is None or position+entry_offset(return_label)>=len(calendar):
+            if position is None or position+offset>=len(calendar):
                 continue
-            if eligible(available, calendar[position+entry_offset(return_label)], return_label):
+            if schedule:
+                stamp = datetime.fromisoformat(available)
+                if stamp.utcoffset() is None:
+                    raise ValueError('因子可用时间必须包含时区')
+                allowed = stamp <= datetime.combine(calendar[position+offset],time.fromisoformat(schedule.entry_time),ZoneInfo('Asia/Shanghai'))
+            else:
+                allowed = eligible(available, calendar[position+offset], return_label)
+            if allowed:
                 selected.append((signal,symbol,value))
             else:
                 excluded_availability += 1
@@ -232,7 +251,8 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         adjustment = client.read('tushare.cn.stock.adj_factor', start=factor_days[0], end=required_end)
         daily_rows = daily.to_pylist()
         daily_keys = {(r['ts_code'],r['trade_date']) for r in daily_rows}
-        maps = price_maps(daily_rows, adjustment.to_pylist())
+        adjustment_rows = adjustment.to_pylist()
+        maps = price_maps(daily_rows, adjustment_rows)
         from .return_labels import trading_constraints
         progress('读取涨跌停价格')
         limits = client.read('tushare.cn.stock.stk_limit', start=factor_days[0], end=required_end).to_pylist()
@@ -250,9 +270,16 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         confirmations = confirmed_suspensions(path.parent.parent, factor_days[0], required_end,
                                              {r[1] for r in factors})
         suspensions.update((r['symbol'],date.fromisoformat(r['date'])) for r in confirmations)
+        entries = maps['close' if return_label=='close_close' else 'open']
+        exits = maps['vwap' if return_label=='open_vwap' else 'close']
+        if schedule:
+            from .schedule_data import execution_prices
+            entries,exits,buy_blocks,sell_blocks = execution_prices(client,daily_rows,adjustment_rows,limits,schedule,
+                factor_days[0],required_end,{r[1] for r in factors},progress)
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
-                           return_label=return_label, entry_prices=maps['close' if return_label=='close_close' else 'open'],
-                           exit_prices=maps['vwap' if return_label=='open_vwap' else 'close'], suspensions=suspensions, delistings=delistings, buy_blocks=buy_blocks, sell_blocks=sell_blocks)
+                           return_label=return_label, entry_prices=entries, exit_prices=exits,
+                           suspensions=suspensions, delistings=delistings, buy_blocks=buy_blocks, sell_blocks=sell_blocks,
+                           schedule=schedule)
         limit_keys = {(r['ts_code'],r['trade_date']) for r in limits
                       if r.get('up_limit') is not None and r.get('down_limit') is not None}
         symbols = {r[1] for r in factors}
@@ -268,7 +295,7 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
     except Exception as exc:
         raise HTTPException(503, f'未来收益数据读取失败：{exc}') from exc
     result.update(generated_at=datetime.now(timezone.utc).isoformat(),
-                  label=LABELS[return_label], price_coverage_end=str(last_available))
+                  label=schedule.label if schedule else LABELS[return_label], price_coverage_end=str(last_available))
     return result
 
 
@@ -297,7 +324,7 @@ def detection(identifier: str, request: Request,
     completed(request, identifier)
     if not refresh:
         for record in manager.detection_history(identifier):
-            if (record['horizon'], record['groups'], record['status'], record.get('return_label','close_close')) == (horizon, groups, 'completed', 'close_close'):
+            if not record.get('schedule') and (record['horizon'], record['groups'], record['status'], record.get('return_label','close_close')) == (horizon, groups, 'completed', 'close_close'):
                 return manager.detection_detail(record['id'])['result']
     detail = create_detection(identifier, DetectionInput(horizon=horizon, groups=groups), request)
     return JSONResponse(detail, status_code=202)

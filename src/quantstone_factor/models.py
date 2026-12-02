@@ -61,11 +61,52 @@ class UniverseFilter(BaseModel):
     exclude_bj: bool = False
 
 
+class TradingSchedule(BaseModel):
+    """Daily signal schedule; holding days are measured from the purchase day."""
+    entry_day: Literal[0, 1] = 0
+    entry_time: str = '09:30'
+    exit_time: str = 'vwap'
+    holding_days: int = Field(default=1, ge=1, le=252)
+    signal_every: int = Field(default=1, ge=1, le=252)
+
+    @field_validator('entry_time', 'exit_time')
+    @classmethod
+    def trading_time(cls, value, info):
+        from datetime import time
+        if value == 'vwap' and info.field_name == 'exit_time':
+            return value
+        try:
+            parsed = time.fromisoformat(value)
+        except ValueError:
+            raise ValueError('时点须为 HH:MM')
+        if parsed.second or parsed.microsecond or parsed.tzinfo or value != parsed.strftime('%H:%M'):
+            raise ValueError('时点须为 HH:MM')
+        if not (time(9,30) <= parsed < time(11,30) or time(13) <= parsed <= time(15)):
+            raise ValueError('时点须位于交易时段，午休不支持成交')
+        return value
+
+    @property
+    def exit_before_entry(self):
+        return self.exit_time != 'vwap' and self.exit_time < self.entry_time
+
+    @property
+    def capital_batches(self):
+        import math
+        return max(1, math.ceil((self.holding_days + (not self.exit_before_entry))/self.signal_every))
+
+    @property
+    def label(self):
+        buy = '当日' if self.entry_day == 0 else '次日'
+        sell = '全天均价' if self.exit_time == 'vwap' else self.exit_time
+        return f'{buy} {self.entry_time} → 买入后第{self.holding_days}交易日 {sell}；每{self.signal_every}交易日建仓'
+
+
 class FactorInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default='', max_length=4000)
     runtime: Literal['python', 'native'] = 'python'
     code: str = Field(default=TEMPLATE, max_length=500000)
+    default_detection_schedule: TradingSchedule | None = None
     preferred_return_label: Literal['close_close', 'next_open_close', 'open_vwap'] = 'close_close'
     universe: UniverseFilter = Field(default_factory=UniverseFilter)
     executable: str = ''
@@ -140,6 +181,7 @@ class RunInput(BaseModel):
 
 
 class DetectionInput(BaseModel):
+    schedule: TradingSchedule | None = None
     return_label: Literal['close_close', 'next_open_close', 'open_vwap'] = 'close_close'
     horizon: int = Field(default=20, ge=1, le=252)
     groups: int = Field(default=10, ge=2, le=20)
