@@ -17,7 +17,7 @@ class Universe:
         if self.settings.get('exclude_st'):
             if names is None:
                 from quantstone_sdk import QuantStoneClient
-                client = QuantStoneClient(os.environ.get('QUANTSTONE_API_URL', 'http://127.0.0.1:8000/api/v1'))
+                client = QuantStoneClient(os.environ.get('QUANTSTONE_API_URL', 'http://127.0.0.1:5173/api/v1'))
                 names = client.read('tushare.cn.stock.namechange').to_pylist()
             self.names = defaultdict(list)
             for row in names:

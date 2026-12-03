@@ -54,7 +54,7 @@
 ## 数据项目与已核实约束
 
 - 数据基础设施项目为 `/home/quantadmin/project/quantstone-data`，SDK 位于 `sdk/python` 与 `sdk/rust`。本项目使用 Python `quantstone_sdk.QuantStoneClient`。
-- SDK 经 HTTP API 获取 Arrow 表；默认 API 为 `http://127.0.0.1:8000/api/v1`，通过 `QUANTSTONE_API_URL` 配置。不得读取或修改上游数据库内部文件。
+- SDK 经 HTTP API 获取 Arrow 表；默认 API 为 `http://127.0.0.1:5173/api/v1`，通过 `QUANTSTONE_API_URL` 配置。不得读取或修改上游数据库内部文件。
 - 交易日历为快照，SDK 读取时不能传 start/end；本地按日期过滤。已验证之前“尚无已发布数据”是读取方式问题。
 - 股票分钟实际时间序列与契约描述冲突。首版显式 `minute_label=end` 为实测适配假设，跳过额外09:30记录；可选严格 start 模式。详情与样本在数据文档，不应隐瞒这一假设。
 - 真实数据只读联调通过：000001.SZ，2026-11-02 至 2026-11-04，日线28根（含预热），分钟任务748根（含日线），跳过3条09:30记录；两种频率均产生一次成交。
@@ -99,6 +99,14 @@ npm run build:web
 7. 长篇细节放 docs，本文件始终作为集中入口。
 
 ## 进度记录
+
+
+### 2026-12-03 QuantStone Data 单服务端口适配
+
+- QuantStone Data 已改为一个 FastAPI 服务同时提供 API 与前端，默认监听 `0.0.0.0:5173`；回测 worker、模拟盘与因子模块的 `QUANTSTONE_API_URL` 缺省值统一改为 `http://127.0.0.1:5173/api/v1`。
+- 环境变量 `QUANTSTONE_API_URL` 的覆盖机制保持不变，现有显式部署配置仍优先于默认值。
+- README 与本上下文同步更新；未触碰当前工作区中已有的因子前端修改。
+
 
 ### 2026-11-30 收益分析基准比较
 

@@ -83,7 +83,7 @@ def run(directory: Path):
             from quantstone_sdk import QuantStoneClient
         except ImportError as exc:
             raise RuntimeError("请安装 quantstone-data/sdk/python 后使用真实数据") from exc
-        client = QuantStoneClient(os.environ.get("QUANTSTONE_API_URL", "http://127.0.0.1:8000/api/v1"), timeout=120)
+        client = QuantStoneClient(os.environ.get("QUANTSTONE_API_URL", "http://127.0.0.1:5173/api/v1"), timeout=120)
     next_after = config.simulation_next_after
     if config.simulation_next_after is not None:
         first = config.simulation_next_after + timedelta(days=1)

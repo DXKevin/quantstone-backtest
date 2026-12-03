@@ -158,7 +158,7 @@ class SimulationManager:
         import os
         from quantstone_sdk import QuantStoneClient
         from .data import CALENDAR, as_date
-        client = QuantStoneClient(os.environ.get("QUANTSTONE_API_URL", "http://127.0.0.1:8000/api/v1"), timeout=120)
+        client = QuantStoneClient(os.environ.get("QUANTSTONE_API_URL", "http://127.0.0.1:5173/api/v1"), timeout=120)
         calendar = client.read(CALENDAR, exchange="SSE").to_pylist()
         days = [as_date(row["cal_date"]) for row in calendar if row["is_open"] == 1 and as_date(row["cal_date"]) <= cutoff]
         if not days or max(as_date(row["cal_date"]) for row in calendar) < cutoff:

@@ -209,7 +209,7 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         horizon = schedule.entry_day + schedule.holding_days
     progress = progress or (lambda *args: None)
     progress('读取交易日历与因子值')
-    client = QuantStoneClient(os.environ.get('QUANTSTONE_API_URL', 'http://127.0.0.1:8000/api/v1'))
+    client = QuantStoneClient(os.environ.get('QUANTSTONE_API_URL', 'http://127.0.0.1:5173/api/v1'))
     try:
         calendar_rows = client.read('tushare.cn.stock.trade_cal', exchange='SSE').to_pylist()
         coverage = client.coverage('tushare.cn.stock.daily')
