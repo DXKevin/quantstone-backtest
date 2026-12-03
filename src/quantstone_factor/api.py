@@ -277,14 +277,10 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
                       for r in basic if r.get('delist_date')}
         names = {r['ts_code']:r.get('name','') for r in basic}
         suspensions, suspension_conflicts = set(), []
-        from .market_overrides import resolve_suspensions
+        from .market_status import resolve_suspensions
         suspensions, suspension_conflicts = resolve_suspensions(
             client.read('tushare.cn.stock.suspend_d', start=factor_days[0], end=required_end).to_pylist(),
             daily_keys, {r[1] for r in factors})
-        from .market_overrides import confirmed_suspensions
-        confirmations = confirmed_suspensions(path.parent.parent, factor_days[0], required_end,
-                                             {r[1] for r in factors})
-        suspensions.update((r['symbol'],date.fromisoformat(r['date'])) for r in confirmations)
         entries = maps['close' if return_label=='close_close' else 'open']
         exits = maps['vwap' if return_label=='open_vwap' else 'close']
         if schedule:
@@ -305,7 +301,6 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         for event in result.get('delisting_writeoffs',[]):
             event['name'] = names.get(event['symbol'],'')
         result['suspension_conflicts'] = suspension_conflicts
-        result['market_status_confirmations'] = confirmations
         result['excluded_availability'] = excluded_availability
         result['scope'] = scope.model_dump()
         result['excluded_scope'] = excluded_scope

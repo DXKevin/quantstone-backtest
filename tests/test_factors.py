@@ -883,19 +883,6 @@ def test_delisting_zero_equity_and_suspension_precedence():
     assert r['group_turnover'][-1]['values'][0]==0.
 
 
-def test_market_status_confirmation_scoped_and_auditable(tmp_path):
-    from datetime import date
-    import json
-    from quantstone_factor.market_overrides import confirmed_suspensions
-    row=dict(symbol='603056.SH',date='2026-01-12',status='full_day_suspension',
-             reason='用户核实全天停牌',confirmed_at='2026-12-02T06:00:00+00:00')
-    (tmp_path/'market-status-overrides.json').write_text(json.dumps([row]))
-    start,end=date(2026,1,9),date(2026,1,14)
-    assert confirmed_suspensions(tmp_path,start,end,{'603056.SH'})==[row]
-    assert confirmed_suspensions(tmp_path,start,end,{'OTHER'})==[]
-    assert confirmed_suspensions(tmp_path,date(2026,1,13),end,{'603056.SH'})==[]
-
-
 def test_stratification_common_sections_years_and_raw_direction():
     from quantstone_factor.detection import stratification
     rows=[dict(date='2024-01-02',values=[.01,.02,.03]),
@@ -917,7 +904,7 @@ def test_stratification_common_sections_years_and_raw_direction():
 
 def test_missing_raw_bar_suspension_with_conflict_is_disclosed():
     from datetime import date
-    from quantstone_factor.market_overrides import resolve_suspensions
+    from quantstone_factor.market_status import resolve_suspensions
     day=date(2020,7,8)
     records=[dict(ts_code=s,trade_date=day,suspend_type=t,suspend_timing='09:30-10:00')
              for s,t in [('A','S'),('A','R'),('B','R'),('C','S'),('C','R'),('D','S')]]
