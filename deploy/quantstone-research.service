@@ -1,10 +1,12 @@
 [Unit]
 Description=QuantStone Research
-After=network.target
+Wants=quantstone-data.service
+After=network.target quantstone-data.service
 
 [Service]
 Type=simple
 WorkingDirectory=%h/project/quantstone-research
+Environment=QUANTSTONE_API_URL=http://127.0.0.1:5173/api/v1
 ExecStart=%h/project/quantstone-research/.venv/bin/quantstone-research --host 0.0.0.0 --port 8010 --runs-dir %h/project/quantstone-research/var/runs
 Restart=on-failure
 RestartSec=3

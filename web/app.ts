@@ -662,6 +662,28 @@ async function openSimulationReport() {
   const catchup = node("button", "primary", "更新至最新"); catchup.type = "button";
   const cancel = node("button", "secondary", "取消运行"); cancel.type = "button"; cancel.hidden = true;
   const status = node("button", "simulation-report-status");
+  const snapshotButton = $<HTMLButtonElement>("simulation-snapshot-button");
+  const snapshotDialog = $<HTMLDialogElement>("simulation-snapshot-dialog");
+  let snapshotCode = "";
+  snapshotButton.hidden = false;
+  snapshotButton.onclick = () => {
+    $("simulation-snapshot-code").textContent = snapshotCode || "未保存策略代码快照。";
+    snapshotDialog.showModal();
+  };
+  $<HTMLButtonElement>("simulation-snapshot-close").onclick = () => snapshotDialog.close();
+  $<HTMLButtonElement>("simulation-snapshot-copy").onclick = async event => {
+    const button = event.currentTarget as HTMLButtonElement;
+    try {
+      if(navigator.clipboard) await navigator.clipboard.writeText(snapshotCode);
+      else {
+        const temporary = node("textarea"); temporary.value = snapshotCode; temporary.style.position = "fixed"; temporary.style.opacity = "0";
+        document.body.append(temporary); temporary.select(); document.execCommand("copy"); temporary.remove();
+      }
+      button.textContent = "已复制";
+      setTimeout(() => { button.textContent = "复制代码"; }, 1200);
+    } catch(reason) { showError(`复制失败：${errorMessage(reason)}`); }
+  };
+  snapshotDialog.onclick = event => { if(event.target === snapshotDialog) snapshotDialog.close(); };
   status.type = "button";
   status.onclick = () => { logMode = "error"; showResultPage("logs"); };
   form.append(mode,time,save,status,cancel,catchup); navigation.append(title,form);
@@ -685,6 +707,10 @@ async function openSimulationReport() {
     clearTimeout(timer);
     try {
       const item = await api<Row>(`/api/simulations/${simulationId}?view=summary`), config = item.config || {};
+      snapshotCode = String(config.strategy || "");
+      $("simulation-snapshot-strategy").textContent = item.strategy_name || item.name || "—";
+      $("simulation-snapshot-run").textContent = item.source_run_id || "—";
+      $("simulation-snapshot-period").textContent = `${config.start || item.start_date || "—"} — ${item.source_end || config.end || "—"}`;
       title.textContent = item.name; document.title = `${item.name} · QuantStone`;
       if(!editing) { mode.value = item.run_mode; time.value = item.scheduled_time; time.disabled = mode.value !== "auto"; }
       const busy = item.status === "running" || !!item.catchup_active;

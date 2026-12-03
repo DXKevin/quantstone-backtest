@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261130-48"><link rel="stylesheet" href="/research.css?v=20261130-51"><script defer src="/app.js?v=20261201-54"></script><script type="module" src="/editor.js?v=20261130-52"></script>
+  <title>QuantStone · 策略</title><link rel="stylesheet" href="/styles.css?v=20261203-49"><link rel="stylesheet" href="/research.css?v=20261130-51"><script defer src="/app.js?v=20261203-55"></script><script type="module" src="/editor.js?v=20261130-52"></script>
 </head>
 <body class="strategy-page">
 <header class="topbar"><a class="brand" href="/strategies" id="brand-home"><span class="brand-mark">QS</span><span>QuantStone<small>RESEARCH</small></span></a><nav aria-label="主导航"><a href="/strategies" class="active" aria-current="page" data-main-nav="research">策略研究</a><a href="/factors" data-main-nav="factors">因子研究</a><a href="/simulations" data-main-nav="simulations">模拟交易</a></nav></header>
@@ -60,7 +60,7 @@
           <button type="button" data-performance-target="returns">收益分析</button>
         </nav>
         <section id="result-overview" class="panel results-panel">
-          <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span><span id="result-elapsed">耗时 —</span><span id="progress-text" aria-live="polite"></span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="create-simulation-button" class="secondary" disabled>创建模拟盘</button><button id="export-button" class="secondary" disabled>导出 Excel</button></div></header>
+          <header class="result-hero"><div class="result-title"><div><span id="status" class="status">尚未开始</span><h2 id="result-name">等待运行</h2></div><p><span id="result-period">尚未选择回测区间</span><span id="result-environment">—</span><span id="result-duration">—</span><span id="result-elapsed">耗时 —</span><span id="progress-text" aria-live="polite"></span></p></div><div class="result-actions"><button id="cancel-button" class="secondary" hidden>取消任务</button><button id="create-simulation-button" class="secondary" disabled>创建模拟盘</button><button id="simulation-snapshot-button" class="secondary" type="button" hidden>策略快照</button><button id="export-button" class="secondary" disabled>导出 Excel</button></div></header>
           <div class="progress-track"><progress id="progress" max="1" value="0"></progress></div>
           <div id="demo-warning" class="demo-warning" role="note" hidden><strong>当前结果使用合成测试行情</strong><span>仅用于验证回测流程，不能用于评价策略收益或风险。</span></div>
           <div class="performance-strip">
@@ -117,4 +117,11 @@
   <label id="simulation-time-field" hidden>自动运行时间<input id="simulation-scheduled-time" type="time" value="18:30"></label>
   <div class="dialog-actions"><button type="button" id="simulation-dialog-cancel" class="secondary">取消</button><button type="submit" class="primary">创建模拟盘</button></div>
 </form></dialog>
+<dialog id="simulation-snapshot-dialog" class="simulation-snapshot-dialog" aria-labelledby="simulation-snapshot-title">
+  <div class="simulation-snapshot-shell">
+    <header><div><p class="eyebrow">STRATEGY SNAPSHOT</p><h2 id="simulation-snapshot-title">策略代码快照</h2><p>创建模拟盘时冻结的代码；后续修改原策略不会改变此版本。</p></div><div class="simulation-snapshot-actions"><button id="simulation-snapshot-copy" class="secondary" type="button">复制代码</button><button id="simulation-snapshot-close" class="icon-button" type="button" aria-label="关闭">×</button></div></header>
+    <dl class="simulation-snapshot-meta"><div><dt>来源策略</dt><dd id="simulation-snapshot-strategy">—</dd></div><div><dt>来源回测</dt><dd id="simulation-snapshot-run">—</dd></div><div><dt>快照区间</dt><dd id="simulation-snapshot-period">—</dd></div></dl>
+    <pre id="simulation-snapshot-code" tabindex="0" aria-label="只读策略代码"></pre>
+  </div>
+</dialog>
 </main></body></html>
