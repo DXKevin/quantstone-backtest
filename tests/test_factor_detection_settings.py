@@ -1,6 +1,8 @@
 """Detection scope filters stored values; portfolio options leave statistics intact."""
 from datetime import date,timedelta
 import sqlite3
+import sys
+import types
 import pytest
 from quantstone_factor.api import calculate_detection
 from quantstone_factor.models import DetectionScope, DetectionInput, FactorInput, TradingSchedule
@@ -9,7 +11,6 @@ from quantstone_factor.storage import write,read
 
 @pytest.fixture
 def market(monkeypatch,tmp_path):
-    import quantstone_sdk
     days=[date(2026,1,5)+timedelta(days=i) for i in range(3)]
     symbols=['000001.SZ','000002.SZ','600000.SH']
     class Table:
@@ -27,7 +28,9 @@ def market(monkeypatch,tmp_path):
             if dataset.endswith('stock_basic'):return Table([dict(ts_code=s,name=s) for s in symbols])
             if dataset.endswith('suspend_d'):return Table([])
             raise AssertionError(dataset)
-    monkeypatch.setattr(quantstone_sdk,'QuantStoneClient',Client)
+    sdk=types.ModuleType('quantstone_sdk')
+    sdk.QuantStoneClient=Client
+    monkeypatch.setitem(sys.modules,'quantstone_sdk',sdk)
     with sqlite3.connect(tmp_path/'results.sqlite') as db:
         db.execute('CREATE TABLE values_table(day TEXT,symbol TEXT,value REAL,available_at TEXT,as_of TEXT)')
         for i,s in enumerate(symbols):
