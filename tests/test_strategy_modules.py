@@ -1,5 +1,6 @@
 from quantstone_backtest.engine import load_strategy
 from quantstone_backtest.strategy_modules import modules_fingerprint
+import pytest
 
 
 def test_custom_modules_imported_at_load_and_callback(tmp_path, monkeypatch):
@@ -55,6 +56,15 @@ def test_store_migrates_and_uses_single_editable_source(tmp_path):
     store.update(identifier, StrategyUpdate(**{**store.get(identifier), 'name': 'renamed'}))
     assert store.list()[0]['name'] == 'renamed'
     assert len(StrategyStore(tmp_path).list()) == 1
+
+
+def test_strategy_store_delete_removes_project(tmp_path):
+    from quantstone_backtest.strategies import StrategyInput, StrategyStore
+    store = StrategyStore(tmp_path)
+    item = store.create(StrategyInput(name="删除测试", code="def handle_bar(c):\n    pass\n"))
+    assert store.delete(item["id"]) == {"deleted": item["id"]}
+    with pytest.raises(KeyError):
+        store.get(item["id"])
 
 
 def test_strategy_directory_takes_part_in_module_resolution(tmp_path, monkeypatch):

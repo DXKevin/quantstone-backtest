@@ -118,6 +118,25 @@ def test_recent_returns_rebases_and_keeps_missing_benchmark():
     assert recent_returns(curve[:1])[0]["strategy"] == 1
 
 
+def test_delete_simulation_removes_record(tmp_path):
+    jobs = JobManager(tmp_path / "runs")
+    manager = SimulationManager(
+        tmp_path / "simulations", jobs, data_source="demo", scheduler=False,
+        clock=lambda: datetime(2026, 11, 5, 14, tzinfo=SHANGHAI),
+    )
+    try:
+        item = manager.create(source_run(), SimulationCreate(source_run_id="b"*32, name="待删除"))
+        manager.cancel(item["id"])
+        result = manager.delete(item["id"])
+        assert result["deleted"] == item["id"]
+        assert not (tmp_path / "simulations" / item["id"]).exists()
+        with pytest.raises(KeyError):
+            manager.get(item["id"])
+    finally:
+        manager.close()
+        jobs.close()
+
+
 def test_catchup_skips_weekend_and_preserves_single_report(tmp_path):
     jobs = JobManager(tmp_path / "runs")
     manager = SimulationManager(tmp_path / "simulations", jobs, data_source="demo",

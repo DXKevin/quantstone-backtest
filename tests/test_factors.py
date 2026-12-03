@@ -104,6 +104,18 @@ def test_factor_compile_reports_invalid_code_without_creating_run(tmp_path):
         assert client.get(f"/api/factors/{factor['id']}/runs").json() == []
 
 
+def test_delete_factor_endpoint_removes_project(tmp_path):
+    headers = {'X-Quantstone-Client': 'workbench'}
+    with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
+        factor = client.post('/api/factors', headers=headers,
+                             json={'name': '待删除因子', 'code': CODE}).json()
+        response = client.delete(f"/api/factors/{factor['id']}", headers=headers)
+        assert response.status_code == 200
+        assert response.json()['deleted_runs'] == 0
+        assert response.json()['deleted_detections'] == 0
+        assert client.get(f"/api/factors/{factor['id']}").status_code == 404
+
+
 def test_factor_folders_and_domain_pages(tmp_path):
     headers = {'X-Quantstone-Client': 'workbench'}
     with TestClient(create_app(tmp_path / 'runs', data_source='demo')) as client:
@@ -165,6 +177,30 @@ def test_cancel_factor_and_retain_progress(tmp_path):
         assert manager.cancel(run['id'])['status'] == 'cancelled'
         assert manager.detail(run['id'])['status'] == 'cancelled'
         assert 'summary' not in manager.detail(run['id'])
+    finally:
+        manager.close()
+
+
+def test_delete_factor_cascades_calculations_and_detections(tmp_path):
+    manager = Research(tmp_path)
+    try:
+        factor = manager.save(FactorInput(name='delete-me', code=CODE))
+        run_id, detection_id = 'a' * 32, 'b' * 32
+        (manager.runs / run_id).mkdir()
+        write(manager.runs / run_id / 'run.json', {
+            'id': run_id, 'factor_id': factor['id'], 'status': 'completed',
+            'created_at': '2026-01-01T00:00:00+00:00',
+        })
+        (manager.detections / detection_id).mkdir()
+        write(manager.detections / detection_id / 'detection.json', {
+            'id': detection_id, 'factor_id': factor['id'], 'factor_run_id': run_id,
+            'status': 'completed', 'created_at': '2026-01-01T00:00:00+00:00',
+        })
+        result = manager.delete(factor['id'])
+        assert result['deleted_runs'] == result['deleted_detections'] == 1
+        assert not (manager.projects / factor['id']).exists()
+        assert not (manager.runs / run_id).exists()
+        assert not (manager.detections / detection_id).exists()
     finally:
         manager.close()
 

@@ -140,6 +140,16 @@ class JobManager:
                 self._stop(process)
             return job
 
+    def delete(self, identifier):
+        with self.lock:
+            path = self.path(identifier)
+            job = read_json(path / "job.json")
+            if job["status"] == "running" or identifier in self.active:
+                raise RuntimeError("任务正在运行，请先取消后再删除")
+            shutil.rmtree(path)
+            self.index.pop(identifier, None)
+            return {"deleted": identifier}
+
     def revision(self, identifier):
         path = self.path(identifier)
         return file_revision(path / name for name in (

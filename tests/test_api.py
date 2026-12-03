@@ -85,6 +85,18 @@ def test_job_detail_returns_stdout_and_stderr_separately(tmp_path):
     assert job['error_console'] == 'error output'
 
 
+def test_delete_strategy_endpoint_removes_project(tmp_path):
+    with TestClient(create_app(tmp_path, data_source='demo')) as client:
+        strategy = client.post(
+            '/api/strategies', headers=HEADERS,
+            json={'name': '待删除策略', 'code': EXAMPLE},
+        ).json()
+        response = client.delete(f"/api/strategies/{strategy['id']}", headers=HEADERS)
+        assert response.status_code == 200
+        assert response.json()['deleted_runs'] == 0
+        assert client.get(f"/api/strategies/{strategy['id']}").status_code == 404
+
+
 def test_daily_config_allows_more_than_ten_years():
     config = RunConfig(
         strategy=EXAMPLE,

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import threading
 import os
+import shutil
 from uuid import uuid4
 from typing import Literal
 
@@ -160,6 +161,12 @@ class StrategyStore:
             }
             self._write(item)
         return item
+
+    def delete(self, identifier: str) -> dict:
+        with self.lock:
+            directory = self.path(identifier).parent
+            shutil.rmtree(directory)
+        return {"deleted": identifier}
 
     def folders(self):
         with self.lock:

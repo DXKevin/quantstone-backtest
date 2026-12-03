@@ -265,6 +265,24 @@ class SimulationManager:
             self._write(record)
             return self.get(identifier)
 
+    def delete(self, identifier: str) -> dict:
+        with self.lock:
+            record = self._reconcile(self._read(identifier))
+            if record["status"] == "running" or record.get("catchup_active"):
+                raise RuntimeError("模拟盘正在运行，请先取消后再删除")
+            related_jobs = []
+            for path in self.jobs.root.glob("*/job.json"):
+                job = read_json(path)
+                if job.get("simulation_id") == identifier:
+                    if job["status"] == "running" or job["id"] in self.jobs.active:
+                        raise RuntimeError("模拟盘正在运行，请先取消后再删除")
+                    related_jobs.append(job["id"])
+            for job_id in related_jobs:
+                self.jobs.delete(job_id)
+            shutil.rmtree(self.path(identifier))
+            self.recent_cache.pop(identifier, None)
+            return {"deleted": identifier, "deleted_jobs": len(related_jobs)}
+
     def advance(self, identifier: str, *, automatic=False, catchup=False) -> dict:
         with self.lock:
             record = self._reconcile(self._read(identifier))

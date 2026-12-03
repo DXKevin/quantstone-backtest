@@ -183,6 +183,22 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
         except KeyError as exc:
             raise HTTPException(404, "策略不存在") from exc
 
+    @app.delete("/api/strategies/{identifier}")
+    def delete_strategy(identifier: str, request: Request):
+        try:
+            request.app.state.strategies.get(identifier)
+            related = [run for run in request.app.state.jobs.list() if run.get("strategy_id") == identifier]
+            if any(run["status"] == "running" for run in related):
+                raise RuntimeError("策略存在运行中的回测，请先取消后再删除")
+            for run in related:
+                request.app.state.jobs.delete(run["id"])
+            result = request.app.state.strategies.delete(identifier)
+            return {**result, "deleted_runs": len(related)}
+        except KeyError as exc:
+            raise HTTPException(404, "策略不存在") from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
     @app.get('/api/strategy-folders')
     def strategy_folders(request: Request):
         return request.app.state.strategies.folders()
@@ -356,6 +372,15 @@ def create_app(root=None, allowed_hosts=None, strategy_root=None, simulation_roo
             return request.app.state.simulations.update(identifier, value)
         except KeyError as exc:
             raise HTTPException(404, "模拟盘不存在") from exc
+
+    @app.delete("/api/simulations/{identifier}")
+    def delete_simulation(identifier: str, request: Request):
+        try:
+            return request.app.state.simulations.delete(identifier)
+        except KeyError as exc:
+            raise HTTPException(404, "模拟盘不存在") from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @app.post("/api/simulations/{identifier}/advance", status_code=202)
     def advance_simulation(identifier: str, request: Request):

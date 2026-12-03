@@ -186,6 +186,25 @@ class Research:
             write(path / 'factor.json', row)
             return self.get(identifier)
 
+    def delete(self, identifier):
+        with self.lock:
+            project = self.path(self.projects, identifier)
+            run_paths = [path.parent for path in self.runs.glob('*/run.json')
+                         if read(path).get('factor_id') == identifier]
+            detection_paths = [path.parent for path in self.detections.glob('*/detection.json')
+                               if read(path).get('factor_id') == identifier]
+            running = [path.name for path in run_paths if path.name in self.active]
+            running += [path.name for path in detection_paths if path.name in self.active_detections]
+            if running:
+                raise ValueError('因子存在运行中的计算或检测任务，请先取消后再删除')
+            for path in detection_paths:
+                shutil.rmtree(path)
+            for path in run_paths:
+                shutil.rmtree(path)
+            shutil.rmtree(project)
+            return {'deleted': identifier, 'deleted_runs': len(run_paths),
+                    'deleted_detections': len(detection_paths)}
+
     def save(self, data, identifier=None):
         with self.lock:
             previous = self.get(identifier) if identifier else None

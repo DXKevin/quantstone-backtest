@@ -60,6 +60,11 @@ def save(identifier: str, data: FactorInput, request: Request):
     return invoke(request.app.state.factors.save, data, identifier)
 
 
+@router.delete('/api/factors/{identifier}')
+def delete_factor(identifier: str, request: Request):
+    return invoke(request.app.state.factors.delete, identifier)
+
+
 @router.put('/api/factors/{identifier}/detection-defaults')
 def save_detection_defaults(identifier: str, data: DetectionInput, request: Request):
     return invoke(request.app.state.factors.save_detection_defaults, identifier, data)

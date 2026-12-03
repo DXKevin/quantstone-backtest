@@ -3,6 +3,7 @@ import { tradingAxis } from "./trading-axis";
 import { extremaIndices, nearestDateIndex } from "./chart-sampling";
 import { simulationFailure } from "./simulation-status";
 import {performanceMetrics} from "./performance";
+import {confirmDeletion, trashIcon} from "./confirm-delete";
 type RunStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted" | string;
 type StrategyScope = "all" | "running" | "archived";
 type DetailTab = "positions" | "trades" | "logs";
@@ -147,7 +148,7 @@ function renderStrategyList() {
   $("strategy-empty").hidden=folders.size>0;
   for (const [folder, items] of [...folders.entries()].sort((a, b) => a[0].localeCompare(b[0], "zh-CN"))) {
     const folderRow = node("tr", "folder-row"); folderRow.tabIndex = 0;
-    const folderCell = node("td"); folderCell.colSpan = 6; const folderLine = node("div", "folder-line");
+    const folderCell = node("td"); folderCell.colSpan = 7; const folderLine = node("div", "folder-line");
     const folderButton = node("button", "folder-toggle"); folderButton.type = "button";
     const collapsed = collapsedFolders.has(folder); folderButton.setAttribute("aria-expanded", String(!collapsed));
     folderButton.append(node("span", "folder-caret", collapsed ? "›" : "⌄"), folderIcon(), node("span", "folder-name", folder));
@@ -184,7 +185,17 @@ function renderStrategyList() {
       metaWrap.append(node("span", "chip", item.instrument_type === "stock" ? "股票" : item.instrument_type), node("span", "chip", item.market), node("span", "chip", item.frequency)); meta.append(metaWrap);
       const tags = node("td"), tagWrap = node("div", "tag-list"); (item.tags.length ? item.tags : ["未标记"]).forEach(tag => tagWrap.append(node("span", "chip", tag))); tags.append(tagWrap);
       const recent = node("td"), state = strategyStatus(item.last_run); recent.append(node("span", `run-state ${state.className}`, state.label));
-      row.append(first, meta, tags, recent, node("td", "", String(item.run_count)), node("td", "", shortDate(item.updated_at))); body.append(row);
+      const actions = node("td", "row-actions"), remove = node("button", "row-delete-button");
+      remove.type = "button"; remove.title = "删除策略"; remove.setAttribute("aria-label", `删除 ${item.name}`); remove.append(trashIcon());
+      remove.onkeydown = event => event.stopPropagation();
+      remove.onclick = async event => {
+        event.stopPropagation();
+        if(!await confirmDeletion(`删除策略“${item.name}”？`, `将同时删除 ${item.run_count} 份正式回测记录；基于这些回测创建的模拟盘仍会保留。`)) return;
+        remove.disabled = true;
+        try { await api(`/api/strategies/${item.id}`, {method:"DELETE"}); await loadStrategies(); }
+        catch(reason) { showError(errorMessage(reason)); remove.disabled = false; }
+      };
+      actions.append(remove); row.append(first, meta, tags, recent, node("td", "", String(item.run_count)), node("td", "", shortDate(item.updated_at)), actions); body.append(row);
     }
   }
 }
