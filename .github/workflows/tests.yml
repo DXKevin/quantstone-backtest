@@ -14,11 +14,11 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e '.[dev]'
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked --manifest-path native/factor-data/Cargo.toml --target-dir var/native-target
-      - run: cargo test --release --locked --manifest-path native/factor-data/Cargo.toml --target-dir var/native-target
+      - run: cargo build --release --locked --manifest-path native/factor-engine/Cargo.toml --target-dir var/native-target
+      - run: cargo test --release --locked --manifest-path native/factor-engine/Cargo.toml --target-dir var/native-target
       - run: python -m pytest -q
         env:
-          QUANTSTONE_FACTOR_DATA_TEST_BINARY: ${{ github.workspace }}/var/native-target/release/quantstone-factor-data
+          QUANTSTONE_FACTOR_ENGINE_TEST_BINARY: ${{ github.workspace }}/var/native-target/release/quantstone-factor-engine
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

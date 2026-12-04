@@ -464,15 +464,15 @@ npm run build:web
 
 ### 2026-12-04 因子检测 Rust 数据准备
 
-- 新增公共 `native/factor-data` Rust/Arrow IPC 模块，统一日线价格、复权、涨跌停整理；Python 保留 IC/组合/告警算法。带 schedule 的开盘、收盘、VWAP 使用可选原生程序，旧配置与分钟时点兼容原路径。
-- `scripts/build_factor_data.py` 安装到当前 Python 环境 bin；auto 自动发现，python 可强制核验；显式错误不静默回退。记录 `data_preparation` 分阶段耗时。部署与回归口径见 docs/factor-research.md。
+- 新增公共 `native/factor-engine` Rust/Arrow IPC 模块，统一日线价格、复权、涨跌停整理；Python 保留 IC/组合/告警算法。带 schedule 的开盘、收盘、VWAP 使用可选原生程序，旧配置与分钟时点兼容原路径。
+- `scripts/build_factor_engine.py` 安装到当前 Python 环境 bin；auto 自动发现，python 可强制核验；显式错误不静默回退。记录 `data_preparation` 分阶段耗时。部署与回归口径见 docs/factor-research.md。
 - 不改历史计算/检测记录，不提交私有因子。已完成真实全区间逐字段一致性核验与 Python/Rust 边界对照测试；安装后全量 254 项测试通过。
 
 
 ### 2026-12-04 因子检测 Rust 统计核心（第一阶段）
 
-- 同一 native/factor-data 程序新增 statistics_v1 能力：Rank IC、累计 IC、ICIR、正 IC 占比、分组周期平均收益、全区间和年度分层统计迁入 Rust。Python 保留收益标签的停牌/退市/缺失行情判定及组合引擎。
-- native_statistics.py 通过逐截面 Arrow IPC 传入因子和标签，接收真实进度；默认 auto 探测能力，旧二进制兼容回退，显式 rust 或执行失败不静默回退。重新安装 build_factor_data.py 后新检测启用，无需重算旧记录。
+- 同一 native/factor-engine 程序新增 statistics_v1 能力：Rank IC、累计 IC、ICIR、正 IC 占比、分组周期平均收益、全区间和年度分层统计迁入 Rust。Python 保留收益标签的停牌/退市/缺失行情判定及组合引擎。
+- native_statistics.py 通过逐截面 Arrow IPC 传入因子和标签，接收真实进度；默认 auto 探测能力，旧二进制兼容回退，显式 rust 或执行失败不静默回退。重新安装 build_factor_engine.py 后新检测启用，无需重算旧记录。
 - Python 参考统计保留，支持 QUANTSTONE_FACTOR_STATS_BACKEND=python 单独对照；并列排名、缺失标签槽位、告警和交易约束口径保持不变。下一阶段仍需迁移收益标签和组合引擎，当前并非全 Rust 检测。
 - 验证：284 项 Python 测试、2 项 Rust 测试通过；同一真实完整区间报告逐字段完全一致（不比较生成时间/准备耗时等运行元数据）。本次统计阶段含标签与桥接由 13.73 秒降至 7.36 秒，整个检测由 72.56 秒降至 65.75 秒；单次对照，非通用性能保证。私有数据与结果不提交。
 
@@ -485,3 +485,6 @@ npm run build:web
 - 314 项 Python 测试与 2 项 Rust 单测通过；真实全区间与上一阶段报告逐字段完全一致（排除运行元数据），总耗时 65.90 → 36.52 秒。专用对照产物留临时目录，不提交私有因子/结果；下一步性能工作应重新测量瓶颈。
 
 - 因子检测等待页只保留进度条与当前阶段文字，移除重复的转圈动画；已有确定/不确定进度行为不变。
+
+- Rust 公共引擎统一命名 native/factor-engine、quantstone-factor-engine、scripts/build_factor_engine.py；新 ENGINE_BINARY 优先，兼容旧 DATA_BINARY 与旧程序名。Python 业务编排保留；重复算法暂用于回归、旧配置和无 Rust 环境兼容，不直接删除。
+- 命名迁移验证：315 项 Python 测试、2 项 Rust 测试通过；当前虚拟环境已安装新名称程序并确认 data_v1/statistics_v1/engine_v1 能力，旧程序名为兼容符号链接。

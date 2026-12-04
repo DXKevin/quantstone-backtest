@@ -49,7 +49,7 @@ def test_report_parity_with_ties_missing_labels_and_trading_rules(binary, monkey
         opts['schedule'] = dict(entry_day=0, entry_time='09:30', exit_time='vwap', holding_days=horizon,signal_every=horizon)
     monkeypatch.setenv('QUANTSTONE_FACTOR_STATS_BACKEND','python')
     expected = calculate(factors, days, prices, **opts)
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',binary)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',binary)
     monkeypatch.setenv('QUANTSTONE_FACTOR_STATS_BACKEND','rust')
     progress = []
     actual = calculate(factors, days, prices, progress=lambda *args:progress.append(args), **opts)
@@ -67,7 +67,7 @@ def test_degenerate_sections_raise_same_error(binary, monkeypatch, values):
     factors = [(days[0],str(i),v) for i,v in enumerate(values)]
     prices = {(str(i),d):float(10+i*(j+1)) for i in range(len(values)) for j,d in enumerate(days)}
     for mode in ['python','rust']:
-        monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',binary)
+        monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',binary)
         monkeypatch.setenv('QUANTSTONE_FACTOR_STATS_BACKEND',mode)
         with pytest.raises(ValueError,match='没有可计算的未来1日 Rank IC'):
             calculate(factors,days,prices,horizon=1,groups=2)
@@ -78,7 +78,7 @@ def test_negative_direction_and_missing_labels_do_not_shift_groups(binary, monke
     factors=[(days[0],str(i),float(i)) for i in range(6)]
     prices={(str(i),d):10. if j==0 else 20.-i for i in range(6) for j,d in enumerate(days)}
     prices.pop(('0',days[1]))
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',binary)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',binary)
     monkeypatch.setenv('QUANTSTONE_FACTOR_STATS_BACKEND','rust')
     result=calculate(factors,days,prices,horizon=1,groups=2)
     assert result['direction']==-1
@@ -90,7 +90,7 @@ def test_negative_direction_and_missing_labels_do_not_shift_groups(binary, monke
 
 def test_explicit_backend_and_old_binary(monkeypatch, tmp_path):
     old=tmp_path/'old';old.write_text('#!/bin/sh\nexit 1\n');old.chmod(0o755)
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',str(old))
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',str(old))
     monkeypatch.setenv('QUANTSTONE_FACTOR_STATS_BACKEND','auto')
     assert native_statistics.executable() is None
     monkeypatch.setenv('QUANTSTONE_FACTOR_STATS_BACKEND','rust')

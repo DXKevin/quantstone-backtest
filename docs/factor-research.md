@@ -189,7 +189,7 @@ IC与周期平均收益共用标签。开盘口径采用v3非重叠等权固定�
 
 ### Rust 行情准备（可选加速）
 
-公共模块 `native/factor-data` 负责日线检测的数据准备，不包含用户因子逻辑。
+公共模块 `native/factor-engine` 负责日线检测的数据准备，不包含用户因子逻辑。
 Python 通过 SDK 读取日线、复权、涨跌停 Arrow 表，投影必要列后以 Arrow IPC 交给
 Rust 子进程；Rust 一次构建复权收盘价、入场/退出价和成交限制，输出列式结果。
 Python 仅载入检测需要的映射，不再把原始行情全量转换成逐行字典，也不再重复
@@ -199,12 +199,12 @@ Python 仅载入检测需要的映射，不再把原始行情全量转换成逐�
 安装（需 Rust stable / Cargo，程序安装到当前 Python 环境 `bin`）：
 
 ```bash
-.venv/bin/python scripts/build_factor_data.py
+.venv/bin/python scripts/build_factor_engine.py
 ```
 
 默认 `QUANTSTONE_FACTOR_DATA_BACKEND=auto`：优先当前 Python 环境的
-`bin/quantstone-factor-data`，其次 PATH；没有程序时沿用 Python。
-可通过 `QUANTSTONE_FACTOR_DATA_BINARY` 指定完整程序路径；显式指定的路径无效或
+`bin/quantstone-factor-engine`，其次 PATH；没有程序时沿用 Python。
+可通过 `QUANTSTONE_FACTOR_ENGINE_BINARY` 指定完整程序路径；显式指定的路径无效或
 Rust 执行失败时直接报错，不静默换算法。`QUANTSTONE_FACTOR_DATA_BACKEND=python`
 可强制原实现用于核验；`rust` 要求受支持配置下存在可执行程序。
 目前加速带 schedule 的开盘、收盘、VWAP 检测；旧无 schedule 记录与历史指定分钟
@@ -221,7 +221,7 @@ Rust 继承检测 worker 进程组，终止检测会一并终止原生子进程�
 ### Rust 统计核心（第一阶段）
 
 同一可执行程序新增 `--statistics` 模式，代码位于
-`native/factor-data/src/statistics.rs`。Python 保留可用时间筛选、收益标签及其
+`native/factor-engine/src/statistics.rs`。Python 保留可用时间筛选、收益标签及其
 停牌/退市/缺失行情判定，通过 Arrow IPC 每个交易日一个 RecordBatch 传入
 证券代码、因子值和可空收益标签；Rust 计算平均排名、Rank IC、累计 IC、
 总体标准差、非年化 ICIR、正 IC 占比、各组周期平均收益和全区间/年度分层指标。
@@ -245,7 +245,7 @@ Python 参考实现保留在 `detection.statistics_python`，用于迁移核验�
 
 ### Rust 收益标签与组合引擎（第二阶段）
 
-`native/factor-data/src/engine.rs` 新增 `engine_v1`：使用同一组入场/退出价格计算
+`native/factor-engine/src/engine.rs` 新增 `engine_v1`：使用同一组入场/退出价格计算
 收益标签、停牌/退市缺失计数与告警，调用共享统计核心，再计算有调仓配置的
 分批资金组合、每日净值/收益、年化收益、换手率和成交限制事件。
 
@@ -270,3 +270,16 @@ Python 仍负责 SDK 获取、因子可用时间筛选、停牌证据解析、�
 持有/建仓间隔、受阻资金不借用、估值与退出缺失、退市减记及 Arrow 直通关闭涨跌停。
 同一真实完整检测逐字段一致；本次单次对照从 65.90 秒降至 36.52 秒，不是通用速度承诺。
 浮点兼容容差继续为 1e-12，跨 Python 版本的求和舍入不要求位级一致。
+
+### 引擎命名与 Python 保留边界
+
+Rust 项目统一为 `native/factor-engine`，安装脚本为
+`scripts/build_factor_engine.py`，程序为 `quantstone-factor-engine`。
+优先使用 `QUANTSTONE_FACTOR_ENGINE_BINARY`；旧 `QUANTSTONE_FACTOR_DATA_BINARY`
+继续兼容。安装器提供旧程序名的符号链接，已有部署无需立即修改路径。
+各阶段的 DATA/STATS/ENGINE_BACKEND 开关保持不变，便于独立回归验证。
+
+Python 继续承担 SDK 读取、任务编排、配置校验、停牌证据解析和结果持久化。
+重复的统计、标签和组合算法暂留作 Rust 对照测试、旧配置兼容以及没有安装
+Rust 程序时的可移植实现；已选择 Rust 后的执行错误不会静默回退。
+待兼容迁移完成且回归稳定后，再独立清理重复算法，不能整体删除 Python 模块。

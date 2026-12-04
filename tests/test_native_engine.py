@@ -35,7 +35,7 @@ def test_cash_timing_and_audit_parity(binary,monkeypatch,entry,exit,entry_day,ho
         suspensions=suspensions,delistings={symbols[1]:days[18]},
         buy_blocks={(symbols[4],d):'买入涨停' for d in days[0:6]},
         sell_blocks={(symbols[5],d):'退出跌停' for d in days[5:]})
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',binary)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',binary)
     monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BACKEND','python')
     monkeypatch.setenv('QUANTSTONE_FACTOR_STATS_BACKEND','python')
     expected=calculate(factors,days,closes,**options)
@@ -53,7 +53,7 @@ def test_native_cash_sleeves_cannot_borrow(binary,monkeypatch):
     factors=[(d,s,i) for d in days[:3] for i,s in enumerate('AB')]
     prices={(s,d):100. for s in 'AB' for d in days}
     exits={k:110.+(k[0]=='B') for k in prices}
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',binary)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',binary)
     monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BACKEND','rust')
     out=calculate(factors,days,prices,groups=2,schedule={},exit_prices=exits,
                   sell_blocks={('A',days[1]):'跌停'})
@@ -65,7 +65,7 @@ def test_native_cash_sleeves_cannot_borrow(binary,monkeypatch):
 
 def test_old_binary_fallback_and_required_mode(monkeypatch,tmp_path):
     old=tmp_path/'old';old.write_text('#!/bin/sh\necho data_v1 statistics_v1\n');old.chmod(0o755)
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',str(old))
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',str(old))
     monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BACKEND','auto')
     assert native_engine.executable() is None
     monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BACKEND','rust')
@@ -75,7 +75,7 @@ def test_old_binary_fallback_and_required_mode(monkeypatch,tmp_path):
 def test_no_ic_uses_same_validation_error(binary,monkeypatch):
     days=[date(2024,1,2),date(2024,1,3)]
     prices={(s,d):10. for s in 'AB' for d in days}
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',binary)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',binary)
     monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BACKEND','rust')
     with pytest.raises(ValueError,match='没有可计算的未来1日 Rank IC'):
         calculate([(days[0],'A',1.),(days[0],'B',1.)],days,prices,groups=2,schedule={})
@@ -108,7 +108,7 @@ def test_prepared_arrow_pipeline_matches_reference(binary,monkeypatch,tmp_path,e
     assert native['limit_keys']==expected_data['limit_keys']
     factors=[(d,s,float(i)) for d in days[:6] for i,s in enumerate(symbols)]
     opts=dict(groups=3,schedule=schedule,suspensions={(symbols[2],days[3])},delistings={symbols[4]:days[5]})
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',binary)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',binary)
     monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BACKEND','python')
     monkeypatch.setenv('QUANTSTONE_FACTOR_STATS_BACKEND','python')
     expected=calculate(factors,days,expected_data['close'],entry_prices=expected_data['entries'],exit_prices=expected_data['exits'],

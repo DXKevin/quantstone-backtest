@@ -24,16 +24,20 @@ def executable():
         raise RuntimeError('QUANTSTONE_FACTOR_DATA_BACKEND 须为 auto/python/rust')
     if mode == 'python':
         return None
-    configured = os.environ.get('QUANTSTONE_FACTOR_DATA_BINARY')
+    key = ('QUANTSTONE_FACTOR_ENGINE_BINARY' if os.environ.get('QUANTSTONE_FACTOR_ENGINE_BINARY')
+           else 'QUANTSTONE_FACTOR_DATA_BINARY')
+    configured = os.environ.get(key)
     if configured:
         path = Path(configured)
         if not path.is_file() or not os.access(path, os.X_OK):
-            raise RuntimeError('QUANTSTONE_FACTOR_DATA_BINARY 不存在或不可执行')
+            raise RuntimeError(f'{key} 不存在或不可执行')
         return str(path.resolve())
-    installed = Path(sys.prefix) / 'bin' / 'quantstone-factor-data'
-    if installed.is_file() and os.access(installed, os.X_OK):
-        return str(installed)
-    found = shutil.which('quantstone-factor-data')
+    names = ('quantstone-factor-engine', 'quantstone-factor-data')
+    for name in names:
+        installed = Path(sys.prefix) / 'bin' / name
+        if installed.is_file() and os.access(installed, os.X_OK):
+            return str(installed)
+    found = next((path for name in names if (path := shutil.which(name))), None)
     if mode == 'rust' and not found:
         raise RuntimeError('Rust 行情准备程序尚未安装')
     return found

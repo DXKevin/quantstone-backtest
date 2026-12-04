@@ -587,7 +587,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "quantstone-factor-data"
+name = "quantstone-factor-engine"
 version = "0.1.0"
 dependencies = [
  "arrow",

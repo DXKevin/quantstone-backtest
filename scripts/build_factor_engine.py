@@ -1,4 +1,4 @@
-"""Build and install the optional Rust preparation/statistics executable into this Python env."""
+"""Build and install the Rust factor detection engine into this Python env."""
 import argparse
 import os
 from pathlib import Path
@@ -15,15 +15,21 @@ def main():
     parser.add_argument('--offline', action='store_true')
     args = parser.parse_args()
     command = [args.cargo, 'build', '--release', '--locked', '--manifest-path',
-               str(root/'native/factor-data/Cargo.toml'), '--target-dir', str(args.target_dir)]
+               str(root/'native/factor-engine/Cargo.toml'), '--target-dir', str(args.target_dir)]
     if args.offline:
         command.append('--offline')
     subprocess.run(command, check=True)
-    destination = Path(sys.prefix)/'bin/quantstone-factor-data'
+    destination = Path(sys.prefix)/'bin/quantstone-factor-engine'
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix('.new')
-    shutil.copy2(args.target_dir/'release/quantstone-factor-data', temporary)
+    shutil.copy2(args.target_dir/'release/quantstone-factor-engine', temporary)
     os.replace(temporary, destination)
+    # Keep existing deployments' explicit executable paths working.
+    legacy = destination.with_name('quantstone-factor-data')
+    alias = legacy.with_suffix('.new')
+    alias.unlink(missing_ok=True)
+    alias.symlink_to(destination.name)
+    os.replace(alias, legacy)
     print(f'Installed {destination}')
 
 

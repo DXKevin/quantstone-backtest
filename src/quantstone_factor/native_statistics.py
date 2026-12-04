@@ -31,7 +31,7 @@ def executable():
         if _capable(binary, stat.st_mtime_ns, stat.st_size):
             return binary
     if mode == 'rust':
-        raise RuntimeError('Rust 因子统计程序尚未安装，请重新运行 build_factor_data.py')
+        raise RuntimeError('Rust 因子统计程序尚未安装，请重新运行 build_factor_engine.py')
     return None
 
 

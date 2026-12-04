@@ -24,7 +24,7 @@ def executable():
         if _capable(binary, stat.st_mtime_ns, stat.st_size, 'engine_v1'):
             return binary
     if mode == 'rust':
-        raise RuntimeError('Rust 因子组合引擎尚未安装，请重新运行 build_factor_data.py')
+        raise RuntimeError('Rust 因子组合引擎尚未安装，请重新运行 build_factor_engine.py')
     return None
 
 

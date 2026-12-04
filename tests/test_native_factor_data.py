@@ -15,7 +15,7 @@ from quantstone_factor.schedule_data import execution_prices
 
 @pytest.fixture(scope='module')
 def binary(tmp_path_factory):
-    configured = os.environ.get('QUANTSTONE_FACTOR_DATA_TEST_BINARY')
+    configured = os.environ.get('QUANTSTONE_FACTOR_ENGINE_TEST_BINARY')
     if configured:
         return configured
     import shutil
@@ -23,10 +23,10 @@ def binary(tmp_path_factory):
     if not cargo:
         pytest.skip('Rust toolchain unavailable; native parity runs in Rust CI job')
     target = tmp_path_factory.mktemp('rust-target')
-    manifest = Path(__file__).resolve().parents[1]/'native/factor-data/Cargo.toml'
+    manifest = Path(__file__).resolve().parents[1]/'native/factor-engine/Cargo.toml'
     subprocess.run([cargo, 'build', '--release', '--locked', '--manifest-path', str(manifest),
                     '--target-dir', str(target)], check=True)
-    return str(target/'release/quantstone-factor-data')
+    return str(target/'release/quantstone-factor-engine')
 
 
 class NoMinuteClient:
@@ -78,7 +78,7 @@ def test_native_matches_python(binary, entry, exit, use_limits):
 
 
 def test_failures_are_not_silently_fallback(monkeypatch, tmp_path):
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY',str(tmp_path/'absent'))
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY',str(tmp_path/'absent'))
     with pytest.raises(RuntimeError,match='不存在'):
         native_data.executable()
 
@@ -101,5 +101,22 @@ def test_buffer_conversion_handles_sliced_nullable_columns():
 
 def test_python_backend_is_explicit(monkeypatch):
     monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BACKEND','python')
-    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY','/nonexistent')
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY','/nonexistent')
     assert native_data.executable() is None
+
+
+def test_engine_binary_override_and_legacy_alias(monkeypatch, tmp_path):
+    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BACKEND', 'auto')
+    monkeypatch.delenv('QUANTSTONE_FACTOR_ENGINE_BINARY', raising=False)
+    legacy = tmp_path/'old-engine'
+    current = tmp_path/'new-engine'
+    for path in (legacy, current):
+        path.write_text('#!/bin/sh\nexit 0\n')
+        path.chmod(0o755)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_DATA_BINARY', str(legacy))
+    assert native_data.executable() == str(legacy)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY', str(current))
+    assert native_data.executable() == str(current)
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BINARY', str(tmp_path/'missing'))
+    with pytest.raises(RuntimeError, match='QUANTSTONE_FACTOR_ENGINE_BINARY'):
+        native_data.executable()
