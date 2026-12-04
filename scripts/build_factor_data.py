@@ -1,4 +1,4 @@
-"""Build and install the optional Rust preparation executable into this Python env."""
+"""Build and install the optional Rust preparation/statistics executable into this Python env."""
 import argparse
 import os
 from pathlib import Path

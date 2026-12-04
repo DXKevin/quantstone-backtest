@@ -110,55 +110,15 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         return last/first-1 if first is not None and last is not None and first>0 and last>0 else None
 
     progress = progress or (lambda *args: None)
-    ic, period_means = [], [[] for _ in range(groups)]
-    excluded_horizon = excluded_prices = 0
-    group_period_rows = []
-    for count, day in enumerate(sorted(sections), 1):
-        if count == 1 or count % 20 == 0 or count == len(sections):
-            progress("计算 Rank IC", count, len(sections))
-        position = location.get(day)
-        if position is None or position + 1 >= len(calendar):
-            continue
-        horizon_day = calendar[position+horizon] if position+horizon < len(calendar) else None
-        pairs = []
-        if horizon_day:
-            for symbol, value in sections[day]:
-                future = label_return(symbol, day, horizon_day)
-                if future is None:
-                    excluded_prices += 1
-                else:
-                    pairs.append((symbol, value, future))
-            value = _correlation([r[1] for r in pairs], [r[2] for r in pairs])
-            if value is not None:
-                ic.append(dict(date=str(day), value=value, samples=len(pairs)))
-        else:
-            excluded_horizon += len(sections[day])
-
-        # Rank before checking future availability: missing labels must not
-        # change which quantile a security belongs to.
-        ordered = sorted(sections[day], key=lambda row: (row[1], row[0]))
-        buckets = [[] for _ in range(groups)]
-        if horizon_day:
-            for index, (symbol, _) in enumerate(ordered):
-                future = label_return(symbol, day, horizon_day)
-                if future is not None:
-                    buckets[min(groups-1, index*groups//len(ordered))].append(future)
-            group_period_rows.append(dict(date=str(day),values=[statistics.fmean(b) if b else None for b in buckets]))
-            for i, bucket in enumerate(buckets):
-                if bucket:
-                    period_means[i].append(statistics.fmean(bucket))
-
-    layering = stratification(group_period_rows, groups)
-    if not ic:
-        raise ValueError(f'没有可计算的未来{horizon}日 Rank IC；请扩大因子区间并确认后续行情已更新')
-    values = [row['value'] for row in ic]
-    mean = statistics.fmean(values)
-    std = statistics.pstdev(values)
-    direction = 1 if mean >= 0 else -1
-    cumulative, total = [], 0.0
-    for row in ic:
-        total += direction*row['value']
-        cumulative.append(dict(date=row['date'], value=total))
+    from .native_statistics import executable, calculate_statistics
+    binary = executable()
+    stats = (calculate_statistics(binary, sections, calendar, location, horizon, groups, label_return, progress)
+             if binary else statistics_python(sections, calendar, location, horizon, groups, label_return, progress))
+    layering = stats['stratification']
+    mean, std, direction = stats['mean_ic'], stats['ic_std'], stats['direction']
+    ic, cumulative = stats['ic'], stats['cumulative_ic']
+    excluded_horizon, excluded_prices = stats['excluded_horizon'], stats['excluded_prices']
+    values = [r['value'] for r in ic]
 
     if schedule is not None or return_label != 'close_close':
         result = dict(stratification=layering,horizon=horizon, groups=groups, direction=direction,
@@ -167,8 +127,8 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
             positive_ratio=sum(v>0 for v in values)/len(values), observations=len(ic),
             excluded_horizon=excluded_horizon, excluded_prices=excluded_prices,
             ic=ic, cumulative_ic=cumulative,
-            group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
-            group_mean_observations=[len(v) for v in period_means],
+            group_mean_returns=stats['group_mean_returns'],
+            group_mean_observations=stats['group_mean_observations'],
             return_label=return_label, label=LABELS[return_label], label_version=1)
         if schedule is not None:
             from .scheduled_portfolios import scheduled_portfolios
@@ -268,8 +228,8 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
         horizon=horizon, groups=groups, direction=direction,
         methodology_version=2, group_return_horizon=horizon, rebalance_dates=rebalances,
         valuation_missing_samples=stale_marks, entry_missing_samples=missing_entries,
-        group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
-        group_mean_observations=[len(v) for v in period_means],
+        group_mean_returns=stats['group_mean_returns'],
+        group_mean_observations=stats['group_mean_observations'],
         mean_ic=mean, ic_std=std, icir=mean/std if std else None,
         positive_ratio=sum(value > 0 for value in values)/len(values),
         observations=len(ic), excluded_horizon=excluded_horizon,
@@ -281,3 +241,63 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
     result.update(trade_constraint_events=trade_events,trading_constraint_policy="price_limits_cash_reserved_v1",missing_market_warnings=list(missing_warnings.values()),missing_market_policy='assume_suspended_and_warn',delisting_policy='write_off_at_delisting',delisting_writeoffs=writeoffs,
                   delisting_missing_labels=len(delisted_labels),return_label=return_label, label=LABELS[return_label], label_version=1)
     return result
+
+
+def statistics_python(sections, calendar, location, horizon, groups, label_return, progress):
+    ic, period_means = [], [[] for _ in range(groups)]
+    excluded_horizon = excluded_prices = 0
+    group_period_rows = []
+    for count, day in enumerate(sorted(sections), 1):
+        if count == 1 or count % 20 == 0 or count == len(sections):
+            progress("计算 Rank IC", count, len(sections))
+        position = location.get(day)
+        if position is None or position + 1 >= len(calendar):
+            continue
+        horizon_day = calendar[position+horizon] if position+horizon < len(calendar) else None
+        pairs = []
+        if horizon_day:
+            for symbol, value in sections[day]:
+                future = label_return(symbol, day, horizon_day)
+                if future is None:
+                    excluded_prices += 1
+                else:
+                    pairs.append((symbol, value, future))
+            value = _correlation([r[1] for r in pairs], [r[2] for r in pairs])
+            if value is not None:
+                ic.append(dict(date=str(day), value=value, samples=len(pairs)))
+        else:
+            excluded_horizon += len(sections[day])
+
+        # Rank before checking future availability: missing labels must not
+        # change which quantile a security belongs to.
+        ordered = sorted(sections[day], key=lambda row: (row[1], row[0]))
+        buckets = [[] for _ in range(groups)]
+        if horizon_day:
+            for index, (symbol, _) in enumerate(ordered):
+                future = label_return(symbol, day, horizon_day)
+                if future is not None:
+                    buckets[min(groups-1, index*groups//len(ordered))].append(future)
+            group_period_rows.append(dict(date=str(day),values=[statistics.fmean(b) if b else None for b in buckets]))
+            for i, bucket in enumerate(buckets):
+                if bucket:
+                    period_means[i].append(statistics.fmean(bucket))
+
+    layering = stratification(group_period_rows, groups)
+    if not ic:
+        raise ValueError(f'没有可计算的未来{horizon}日 Rank IC；请扩大因子区间并确认后续行情已更新')
+    values = [row['value'] for row in ic]
+    mean = statistics.fmean(values)
+    std = statistics.pstdev(values)
+    direction = 1 if mean >= 0 else -1
+    cumulative, total = [], 0.0
+    for row in ic:
+        total += direction*row['value']
+        cumulative.append(dict(date=row['date'], value=total))
+
+    return dict(stratification=layering, mean_ic=mean, ic_std=std,
+        icir=mean/std if std else None, direction=direction,
+        positive_ratio=sum(v>0 for v in values)/len(values), observations=len(ic),
+        excluded_horizon=excluded_horizon, excluded_prices=excluded_prices,
+        ic=ic, cumulative_ic=cumulative,
+        group_mean_returns=[statistics.fmean(v) if v else None for v in period_means],
+        group_mean_observations=[len(v) for v in period_means])

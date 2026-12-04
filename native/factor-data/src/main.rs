@@ -1,4 +1,5 @@
-//! Data preparation only: portfolio and IC conventions remain in Python.
+//! Arrow data preparation and cross-sectional statistics.
+mod statistics;
 use arrow::{
     array::{Array, ArrayRef, BooleanArray, Float64Array, StringArray},
     compute::cast,
@@ -215,10 +216,16 @@ fn run(dir: &Path) -> Result<()> {
     Ok(())
 }
 fn main() {
-    let result = std::env::args()
-        .nth(1)
-        .ok_or_else(|| "Expected job directory".into())
-        .and_then(|d| run(Path::new(&d)));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--capabilities") {
+        println!("data_v1 statistics_v1");
+        return;
+    }
+    let result = match args.as_slice() {
+        [mode, dir] if mode == "--statistics" => statistics::run(Path::new(dir)),
+        [dir] => run(Path::new(dir)),
+        _ => Err("Expected job directory or --statistics directory".into()),
+    };
     if let Err(e) = result {
         eprintln!("{e}");
         std::process::exit(1);
