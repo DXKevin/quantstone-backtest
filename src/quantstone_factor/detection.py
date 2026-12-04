@@ -63,7 +63,7 @@ def stratification(rows, groups):
                 yearly=[dict(year=y, **summary([r for r in rows if r['date'].startswith(y)])) for y in years])
 
 
-def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset(), delistings=None, buy_blocks=None, sell_blocks=None, schedule=None):
+def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None, return_label='close_close', entry_prices=None, exit_prices=None, suspensions=frozenset(), delistings=None, buy_blocks=None, sell_blocks=None, schedule=None, native_prepared=None):
     """Calculate diagnostics from factor tuples and adjusted-close price mapping.
 
     factors: iterable of (day, symbol, value), with at most one selected observation
@@ -90,6 +90,15 @@ def calculate(factors, calendar, prices, *, horizon=20, groups=10, progress=None
 
     delistings = delistings or {}
     buy_blocks, sell_blocks = buy_blocks or {}, sell_blocks or {}
+    if schedule is not None and sections and all(d in location for d in sections):
+        from . import native_engine
+        engine_binary = native_engine.executable()
+        if engine_binary:
+            return native_engine.calculate_engine(engine_binary, sections, calendar, prices, entry_prices,
+                exit_prices, groups, schedule, progress or (lambda *args: None), suspensions, delistings,
+                buy_blocks, sell_blocks, return_label, prepared_path=native_prepared)
+    if native_prepared is not None:
+        raise RuntimeError('已准备原生行情，但 Rust 检测引擎不可用')
     trade_events = []
     delisted_labels = set()
     suspended_labels = set()

@@ -1,4 +1,5 @@
 //! Arrow data preparation and cross-sectional statistics.
+mod engine;
 mod statistics;
 use arrow::{
     array::{Array, ArrayRef, BooleanArray, Float64Array, StringArray},
@@ -218,10 +219,11 @@ fn run(dir: &Path) -> Result<()> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--capabilities") {
-        println!("data_v1 statistics_v1");
+        println!("data_v1 statistics_v1 engine_v1");
         return;
     }
     let result = match args.as_slice() {
+        [mode, dir] if mode == "--engine" => engine::run(Path::new(dir)),
         [mode, dir] if mode == "--statistics" => statistics::run(Path::new(dir)),
         [dir] => run(Path::new(dir)),
         _ => Err("Expected job directory or --statistics directory".into()),

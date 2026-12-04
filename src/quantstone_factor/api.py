@@ -215,6 +215,9 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
     progress = progress or (lambda *args: None)
     progress('读取交易日历与因子值')
     client = QuantStoneClient(os.environ.get('QUANTSTONE_API_URL', 'http://127.0.0.1:5173/api/v1'))
+    from contextlib import ExitStack
+    from tempfile import TemporaryDirectory
+    resources = ExitStack()
     try:
         calendar_rows = client.read('tushare.cn.stock.trade_cal', exchange='SSE').to_pylist()
         coverage = client.coverage('tushare.cn.stock.daily')
@@ -267,12 +270,16 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         from . import native_data
         native_binary = native_data.executable() if native_data.supported(schedule, daily, adjustment) else None
         prepared = None
+        engine_path = None
         if native_binary:
             import pyarrow as pa
             progress('读取涨跌停价格')
             limits_table = client.read('tushare.cn.stock.stk_limit', start=factor_days[0], end=required_end) if price_limits else pa.table({})
+            from . import native_engine
+            if native_engine.executable():
+                engine_path = Path(resources.enter_context(TemporaryDirectory(prefix='qs-detection-market-')))/'prepared.arrow'
             prepared = native_data.prepare(native_binary, daily, adjustment, limits_table, schedule,
-                                           {r[1] for r in factors}, progress)
+                                           {r[1] for r in factors}, progress, engine_path=engine_path)
             maps = {'close': prepared['close']}
             daily_keys, limit_keys = prepared['daily_keys'], prepared['limit_keys']
             entries, exits = prepared['entries'], prepared['exits']
@@ -309,7 +316,7 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
                            return_label=return_label, entry_prices=entries, exit_prices=exits,
                            suspensions=suspensions, delistings=delistings, buy_blocks=buy_blocks, sell_blocks=sell_blocks,
-                           schedule=schedule)
+                           schedule=schedule, native_prepared=engine_path)
         if prepared is not None:
             result['data_preparation'] = prepared['timing']
         symbols = {r[1] for r in factors}
@@ -331,6 +338,8 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
         raise HTTPException(503, f'未来收益数据读取失败：{exc}') from exc
+    finally:
+        resources.close()
     result.update(generated_at=datetime.now(timezone.utc).isoformat(),
                   label=schedule.label if schedule else LABELS[return_label], price_coverage_end=str(last_available))
     return result

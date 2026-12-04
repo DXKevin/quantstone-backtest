@@ -79,7 +79,7 @@ def _primitive_list(column):
     return memoryview(buffer)[column.offset*width:(column.offset+len(column))*width].cast(format_code).tolist()
 
 
-def prepare(binary, daily, adjustments, limits, schedule, symbols, progress):
+def prepare(binary, daily, adjustments, limits, schedule, symbols, progress, *, engine_path=None):
     started = time.perf_counter()
     keys = [('ts_code', pa.string()), ('trade_date', pa.string())]
     number = pa.float64()
@@ -97,7 +97,7 @@ def prepare(binary, daily, adjustments, limits, schedule, symbols, progress):
         if completed.returncode:
             raise RuntimeError('Rust 行情准备失败：'+completed.stderr.strip()[-2000:])
         computed = time.perf_counter()
-        progress('载入检测价格索引')
+        progress('载入行情状态索引' if engine_path is not None else '载入检测价格索引')
         close, entries, exits, buys, sells = {}, {}, {}, {}, {}
         daily_keys, limit_keys, dates = set(), set(), {}
         with pa.memory_map(str(directory/'prepared.arrow'), 'r') as source:
@@ -115,16 +115,25 @@ def prepare(binary, daily, adjustments, limits, schedule, symbols, progress):
                         dates[day] = date.fromisoformat(day)
                 day_objects = [dates[day] for day in days_by_id]
                 columns = [_primitive_list(symbol_column.indices), _primitive_list(day_column.indices)]
-                columns.extend(_primitive_list(col) for col in batch.columns[2:])
-                for symbol, day, c, entry, exit, buy, sell, complete in zip(*columns):
-                    key = (symbols_by_id[symbol], day_objects[day])
-                    daily_keys.add(key)
-                    if complete: limit_keys.add(key)
-                    if not math.isnan(c): close[key] = c
-                    if not math.isnan(entry): entries[key] = entry
-                    if not math.isnan(exit): exits[key] = exit
-                    if buy: buys[key] = '买入时点涨停，跳过并保留现金'
-                    if sell: sells[key] = '退出时段跌停，保留持仓并延期卖出'
+                if engine_path is not None:
+                    columns.append(_primitive_list(batch.column(7)))
+                    for symbol, day, complete in zip(*columns):
+                        key = (symbols_by_id[symbol], day_objects[day])
+                        daily_keys.add(key)
+                        if complete: limit_keys.add(key)
+                else:
+                    columns.extend(_primitive_list(col) for col in batch.columns[2:])
+                    for symbol, day, c, entry, exit, buy, sell, complete in zip(*columns):
+                        key = (symbols_by_id[symbol], day_objects[day])
+                        daily_keys.add(key)
+                        if complete: limit_keys.add(key)
+                        if not math.isnan(c): close[key] = c
+                        if not math.isnan(entry): entries[key] = entry
+                        if not math.isnan(exit): exits[key] = exit
+                        if buy: buys[key] = '买入时点涨停，跳过并保留现金'
+                        if sell: sells[key] = '退出时段跌停，保留持仓并延期卖出'
+        if engine_path is not None:
+            os.replace(directory/'prepared.arrow', engine_path)
         finished = time.perf_counter()
     return dict(close=close, entries=entries, exits=exits, buys=buys, sells=sells,
         daily_keys=daily_keys, limit_keys=limit_keys,

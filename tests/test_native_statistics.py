@@ -28,6 +28,7 @@ def equivalent(actual, expected, path='root'):
 @pytest.mark.parametrize('horizon,label', [(1,'close_close'), (3,'next_open_close'), (4,'open_vwap')])
 @pytest.mark.parametrize('scheduled', [False, True])
 def test_report_parity_with_ties_missing_labels_and_trading_rules(binary, monkeypatch, groups, horizon, label, scheduled):
+    monkeypatch.setenv('QUANTSTONE_FACTOR_ENGINE_BACKEND','python')
     rng = random.Random(82)
     days = [date(2023,12,20)+timedelta(days=i) for i in range(30)]
     symbols = [f'{i:06}.SZ' for i in range(27)]

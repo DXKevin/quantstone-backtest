@@ -12,11 +12,11 @@ from . import native_data
 
 
 @lru_cache(maxsize=8)
-def _capable(binary, mtime_ns, size):
+def _capable(binary, mtime_ns, size, capability='statistics_v1'):
     check = subprocess.run([binary, '--capabilities'], capture_output=True, text=True)
     if check.returncode:
         return False  # Older preparation-only installations remain usable.
-    return 'statistics_v1' in check.stdout.split()
+    return capability in check.stdout.split()
 
 
 def executable():
