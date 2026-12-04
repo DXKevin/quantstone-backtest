@@ -1,0 +1,9 @@
+[package]
+name = "quantstone-factor-data"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+arrow = { version = "54.3.1", default-features = false, features = ["ipc"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -31,3 +31,6 @@ node_modules/
 /docs/surge-strike-migration.md
 /src/quantstone_backtest/surge_strike.py
 /examples/surge_strike.py
+
+# Rust build output; keep source and Cargo.lock.
+/native/**/target/

@@ -186,3 +186,33 @@ IC与周期平均收益共用标签。开盘口径采用v3非重叠等权固定�
 新检测界面只保留调仓周期 N，同时设置每批持有 N 日、每 N 日调仓；IC 使用对应 N 日收益标签，仍在每日有效截面计算。买入日支持信号当日/次日，买卖价格均为开盘价、收盘价或全天 VWAP。VWAP 按 amount × 10 / vol 并应用复权因子；VWAP 买入要求 available_at 不晚于买入日 09:30。涉及全天执行的买入不提前使用同日卖出现金；只有明确早于买入的卖出时点允许资金复用。历史记录的分钟时点和独立信号频率保留兼容，新界面不再提供这些设置。
 
 当前 Web 检测配置已移除二次股票范围筛选，默认并固定提交全部计算样本；股票池仅在计算阶段配置。历史 scope 快照继续兼容，不改写既有结果。
+
+### Rust 行情准备（可选加速）
+
+公共模块 `native/factor-data` 负责日线检测的数据准备，不包含用户因子逻辑。
+Python 通过 SDK 读取日线、复权、涨跌停 Arrow 表，投影必要列后以 Arrow IPC 交给
+Rust 子进程；Rust 一次构建复权收盘价、入场/退出价和成交限制，输出列式结果。
+Python 仅载入检测需要的映射，不再把原始行情全量转换成逐行字典，也不再重复
+执行两套价格与成交限制计算。IC、分组、资金批次、停牌和退市处理继续使用原有
+Python 实现。
+
+安装（需 Rust stable / Cargo，程序安装到当前 Python 环境 `bin`）：
+
+```bash
+.venv/bin/python scripts/build_factor_data.py
+```
+
+默认 `QUANTSTONE_FACTOR_DATA_BACKEND=auto`：优先当前 Python 环境的
+`bin/quantstone-factor-data`，其次 PATH；没有程序时沿用 Python。
+可通过 `QUANTSTONE_FACTOR_DATA_BINARY` 指定完整程序路径；显式指定的路径无效或
+Rust 执行失败时直接报错，不静默换算法。`QUANTSTONE_FACTOR_DATA_BACKEND=python`
+可强制原实现用于核验；`rust` 要求受支持配置下存在可执行程序。
+目前加速带 schedule 的开盘、收盘、VWAP 检测；旧无 schedule 记录与历史指定分钟
+时点继续走 Python。历史报告不重算、不覆盖。
+
+新检测结果 `data_preparation` 保存引擎及 Arrow 写入、原生计算、索引载入和总耗时。
+Rust 继承检测 worker 进程组，终止检测会一并终止原生子进程。
+
+核验包括原 Python 数据准备对照：复权、涨跌停容差、无约束模式、缺失/非有限值、
+重复行情、不同买卖时点、Arrow 切片与空列。CI 编译锁定依赖并运行对照测试。
+真实数据性能记录仅保存在本地，不能把私有因子源码或结果提交到仓库。

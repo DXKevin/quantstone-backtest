@@ -264,14 +264,30 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         progress('读取日线与复权因子')
         daily = client.read('tushare.cn.stock.daily', start=factor_days[0], end=required_end)
         adjustment = client.read('tushare.cn.stock.adj_factor', start=factor_days[0], end=required_end)
-        daily_rows = daily.to_pylist()
-        daily_keys = {(r['ts_code'],r['trade_date']) for r in daily_rows}
-        adjustment_rows = adjustment.to_pylist()
-        maps = price_maps(daily_rows, adjustment_rows)
-        from .return_labels import trading_constraints
-        progress('读取涨跌停价格')
-        limits = client.read('tushare.cn.stock.stk_limit', start=factor_days[0], end=required_end).to_pylist() if price_limits else []
-        buy_blocks, sell_blocks = trading_constraints(daily_rows, limits, return_label)
+        from . import native_data
+        native_binary = native_data.executable() if native_data.supported(schedule, daily, adjustment) else None
+        prepared = None
+        if native_binary:
+            import pyarrow as pa
+            progress('读取涨跌停价格')
+            limits_table = client.read('tushare.cn.stock.stk_limit', start=factor_days[0], end=required_end) if price_limits else pa.table({})
+            prepared = native_data.prepare(native_binary, daily, adjustment, limits_table, schedule,
+                                           {r[1] for r in factors}, progress)
+            maps = {'close': prepared['close']}
+            daily_keys, limit_keys = prepared['daily_keys'], prepared['limit_keys']
+            entries, exits = prepared['entries'], prepared['exits']
+            buy_blocks, sell_blocks = prepared['buys'], prepared['sells']
+        else:
+            daily_rows = daily.to_pylist()
+            daily_keys = {(r['ts_code'],r['trade_date']) for r in daily_rows}
+            adjustment_rows = adjustment.to_pylist()
+            maps = price_maps(daily_rows, adjustment_rows)
+            from .return_labels import trading_constraints
+            progress('读取涨跌停价格')
+            limits = client.read('tushare.cn.stock.stk_limit', start=factor_days[0], end=required_end).to_pylist() if price_limits else []
+            buy_blocks, sell_blocks = trading_constraints(daily_rows, limits, return_label)
+            limit_keys = {(r['ts_code'],r['trade_date']) for r in limits
+                          if r.get('up_limit') is not None and r.get('down_limit') is not None}
         basic = client.read('tushare.cn.stock.stock_basic').to_pylist()
         delistings = {r['ts_code']:date.fromisoformat(str(r['delist_date'])[:10])
                       for r in basic if r.get('delist_date')}
@@ -281,20 +297,21 @@ def calculate_detection(path, horizon, groups, progress=None, return_label='clos
         suspensions, suspension_conflicts = resolve_suspensions(
             client.read('tushare.cn.stock.suspend_d', start=factor_days[0], end=required_end).to_pylist(),
             daily_keys, {r[1] for r in factors})
-        entries = maps['close' if return_label=='close_close' else 'open']
-        exits = maps['vwap' if return_label=='open_vwap' else 'close']
-        if schedule:
-            from .schedule_data import execution_prices
-            entries,exits,buy_blocks,sell_blocks = execution_prices(client,daily_rows,adjustment_rows,limits,schedule,
-                factor_days[0],required_end,{r[1] for r in factors},progress)
+        if prepared is None:
+            entries = maps['close' if return_label=='close_close' else 'open']
+            exits = maps['vwap' if return_label=='open_vwap' else 'close']
+            if schedule:
+                from .schedule_data import execution_prices
+                entries,exits,buy_blocks,sell_blocks = execution_prices(client,daily_rows,adjustment_rows,limits,schedule,
+                    factor_days[0],required_end,{r[1] for r in factors},progress)
         if not price_limits:
             buy_blocks, sell_blocks = {}, {}
         result = calculate(factors, calendar, maps['close'], horizon=horizon, groups=groups, progress=progress,
                            return_label=return_label, entry_prices=entries, exit_prices=exits,
                            suspensions=suspensions, delistings=delistings, buy_blocks=buy_blocks, sell_blocks=sell_blocks,
                            schedule=schedule)
-        limit_keys = {(r['ts_code'],r['trade_date']) for r in limits
-                      if r.get('up_limit') is not None and r.get('down_limit') is not None}
+        if prepared is not None:
+            result['data_preparation'] = prepared['timing']
         symbols = {r[1] for r in factors}
         result['price_limit_warnings'] = [dict(symbol=s,date=str(d),reason='涨跌停价记录不完整，本日未应用对应涨跌停成交限制')
                                           for s,d in sorted(daily_keys-limit_keys) if s in symbols] if price_limits else []
